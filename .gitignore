@@ -13,3 +13,5 @@ node_modules/
 
 # Metadata files generated from a mint form post
 generated/
+
+.claude/
