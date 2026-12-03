@@ -1,16 +1,15 @@
 /**
  * @file consignment/lib.js
  * @description Helpers for the consignment scripts (consignToMerchant.js,
- * sellConsigned.js, endConsignment.js), for an Umiña or
- * an Achala with its stones (umina-achala-chain#28). See
+ * sellConsigned.js, endConsignment.js), for an Umiña or an Achala, each one
+ * NFT (umina-achala/umina-achala-web#144). See
  * umina-achala-documents/consignment.md.
  */
 
 import { NftId, TokenId } from "@hashgraph/sdk";
-import { ROYALTY } from "../token/lib.js";
+import { ROYALTY, TOKEN_CLASSES } from "../token/lib.js";
 import { envProblems, serialProblem } from "../env.js";
-import { achalaSaleFields, achalaSalePlan, mountedProblem } from "../mint/achala.js";
-import { mountIds } from "../provenance.js";
+import { itemOfSerial } from "../provenance.js";
 import ua from "../../config/umina-achala.js";
 
 /**
@@ -27,12 +26,10 @@ export const UA_SHARE_BPS = ua.commissionBps;
  * HTS takes the royalty from what the NFT's sender receives, which is the
  * merchant, and pays it to the Treasury (UA). It does so once per token among
  * the NFTs that move, each time on the merchant's whole leg (testnet,
- * umina-achala-chain#22, #28): an Umiña alone pays one royalty, an Achala with
- * any number of stones pays two (the Achala token and the Umiña token), and
- * stones of the same token share one. So the merchant's leg is
- * 70% / (1 - royalties × royalty): on 100 HBAR, an Umiña gives 73.68 to the
- * merchant and 26.32 to UA, the royalty moves 3.68 to UA, leaving 70 and 30;
- * an Achala gives 77.78 and 22.22, two royalties move 7.78, leaving 70 and 30.
+ * umina-achala-chain#22, #28). A consignment moves one NFT, an Umiña or an
+ * Achala, so it pays one royalty. The merchant's leg is
+ * 70% / (1 - royalties × royalty): on 100 HBAR it gives 73.68 to the
+ * merchant and 26.32 to UA, the royalty moves 3.68 to UA, leaving 70 and 30.
  *
  * Integer math: the legs add up to the price exactly, and the merchant's leg
  * is rounded up, so any rounding remainder goes to the merchant. Each royalty
@@ -97,36 +94,18 @@ export function consignmentProblems(env, required, serial) {
 }
 
 /**
- * What a consignment script moves for one serial, from the provenance topic
- * (umina-achala-chain#28):
- * - an Umiña: that serial, refused while it is mounted in an Achala that
- *   still exists; it moves only with its Achala (#24)
- * - an Achala: the Achala and every Umiña stone in it (from its MINT), in
- *   one transfer, as in the Achala sale (#26)
- * Returns the problems (empty when the script can go on), the NFTs, and what
- * the event adds for an Achala: its stone_id, and its stones with their
- * Umiña serials.
+ * What a consignment script moves for one serial: the one NFT of an Umiña or
+ * an Achala, which must have a MINT event and no BURN on the provenance
+ * topic; its item ID comes from that MINT.
  * @param {object[]} events the provenance topic's events
  * @param {Record<string, string | undefined>} env
  * @param {string} serial
  * @param {"umina" | "achala"} [tokenClass]
- * @returns {{ problems: string[], nftIds?: NftId[], stoneId?: string, fields?: object, stones?: object[] }}
+ * @returns {{ problems: string[], nftIds?: NftId[], itemId?: string }}
  */
 export function consignmentNfts(events, env, serial, tokenClass = "umina") {
-  const ids = mountIds(env, serial);
-  const nft = (tokenVar, s) => new NftId(TokenId.fromString(env[tokenVar]), Number(s));
-  if (tokenClass === "achala") {
-    const plan = achalaSalePlan(events, ids);
-    if (plan.problems.length) return { problems: plan.problems };
-    return {
-      problems: [],
-      nftIds: [nft("ACHALA_TOKEN_ID", serial), ...plan.stones.map((s) => nft("UMINA_TOKEN_ID", s.serial))],
-      stoneId: plan.achalaId,
-      fields: achalaSaleFields(plan.stones, env.UMINA_TOKEN_ID),
-      stones: plan.stones,
-    };
-  }
-  const mounted = mountedProblem(events, ids);
-  if (mounted) return { problems: [mounted] };
-  return { problems: [], nftIds: [nft("UMINA_TOKEN_ID", serial)], fields: {}, stones: [] };
+  const tokenId = TokenId.fromString(env[TOKEN_CLASSES[tokenClass].envVar]);
+  const { problems, itemId } = itemOfSerial(events, tokenClass, tokenId.toString(), serial);
+  if (problems.length) return { problems };
+  return { problems: [], nftIds: [new NftId(tokenId, Number(serial))], itemId };
 }

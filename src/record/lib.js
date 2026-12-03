@@ -27,7 +27,7 @@ export const METHODS = ["in_person"];
 const OPTIONS = {
   "dry-run": { type: "boolean" },
   token: { type: "string" },
-  "stone-id": { type: "string" },
+  "item-id": { type: "string" },
   seller: { type: "string" },
   buyer: { type: "string" },
   payment: { type: "string" },
@@ -66,7 +66,7 @@ export function parseRecordArgs(argv) {
     command,
     serial,
     dryRun: Boolean(values["dry-run"]),
-    stoneId: values["stone-id"],
+    itemId: values["item-id"],
     tokenClass: values.token ?? "umina",
   };
 
@@ -145,12 +145,11 @@ export function parseRecordArgs(argv) {
 }
 
 /**
- * Lists the problems with the environment recordEvent.js needs. An Achala
- * also needs UMINA_TOKEN_ID, to check the stones that moved with it.
+ * Lists the problems with the environment recordEvent.js needs: the class's
+ * own token, as an Achala is one NFT (umina-achala/umina-achala-web#144).
  */
 export function recordEnvProblems(env, tokenClass = "umina") {
   const tokens = [TOKEN_CLASSES[tokenClass].envVar];
-  if (tokenClass === "achala") tokens.push("UMINA_TOKEN_ID");
   const problems = envProblems(env, ["OPERATOR_ID", "OPERATOR_KEY", ...tokens, "HCS_TOPIC_ID"]);
   const submitProblem = submitKeyProblem(env);
   if (submitProblem) problems.push(submitProblem);
@@ -186,33 +185,26 @@ export function hbarToTinybars(amount) {
  * Checks a sale against the ledger: the NFT transaction moved this serial
  * from the seller to the buyer, and for on_chain payments, the buyer paid
  * (in the NFT transaction, or in the separate payment transaction) and the
- * seller received HBAR, matching --sold-for when it is given. alsoMoved lists
- * NFTs that must have moved from the seller to the buyer in the same
- * transaction: the Umiña stones of an Achala (umina-achala-chain#26).
- * @param {Array<{ tokenId: string, serial: string, stoneId?: string }>} [alsoMoved]
+ * seller received HBAR, matching --sold-for when it is given.
  * @returns {string[]} problems, empty when the ledger agrees
  */
-export function saleLedgerProblems(input, tokenId, nftRecord, paymentRecord, alsoMoved = []) {
+export function saleLedgerProblems(input, tokenId, nftRecord, paymentRecord) {
   const problems = [];
   if (!nftRecord) return [`the mirror node does not know --nft-tx ${input.nftTx}`];
   if (nftRecord.result !== "SUCCESS") {
     return [`--nft-tx ${input.nftTx} did not succeed (${nftRecord.result})`];
   }
-  const moved = (token, serial) =>
-    (nftRecord.nft_transfers ?? []).some(
-      (t) =>
-        t.token_id === String(token) &&
-        String(t.serial_number) === String(serial) &&
-        t.sender_account_id === input.seller &&
-        t.receiver_account_id === input.buyer,
+  const moved = (nftRecord.nft_transfers ?? []).some(
+    (t) =>
+      t.token_id === String(tokenId) &&
+      String(t.serial_number) === String(input.serial) &&
+      t.sender_account_id === input.seller &&
+      t.receiver_account_id === input.buyer,
+  );
+  if (!moved) {
+    problems.push(
+      `--nft-tx ${input.nftTx} did not move ${tokenId} serial ${input.serial} from ${input.seller} to ${input.buyer}`,
     );
-  for (const nft of [{ tokenId, serial: input.serial }, ...alsoMoved]) {
-    if (!moved(nft.tokenId, nft.serial)) {
-      const what = nft.stoneId ? ` (${nft.stoneId}, in the Achala)` : "";
-      problems.push(
-        `--nft-tx ${input.nftTx} did not move ${nft.tokenId} serial ${nft.serial}${what} from ${input.seller} to ${input.buyer}`,
-      );
-    }
   }
   if (input.payment !== "on_chain") return problems;
 

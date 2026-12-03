@@ -17,6 +17,21 @@ describe("CIDs of an NFT", () => {
     expect(nftCids("QmMeta", metadata)).toEqual(["QmMeta", "QmImage", "QmPdf"]);
   });
 
+  test("nftCids: an Achala's stones' images and files too (umina-achala/umina-achala-web#144)", () => {
+    const metadata = {
+      image: "ipfs://QmPiece",
+      files: [{ uri: "ipfs://QmInvoice" }],
+      properties: {
+        uminas: [
+          { image: "ipfs://QmOpal", files: [{ uri: "ipfs://QmOpalReport" }] },
+          { image: "ipfs://QmChrysocolla", files: [] },
+          { image: "ipfs://QmOpal" },
+        ],
+      },
+    };
+    expect(nftCids("QmMeta", metadata)).toEqual(["QmMeta", "QmPiece", "QmInvoice", "QmOpal", "QmOpalReport", "QmChrysocolla"]);
+  });
+
   test("nftCids: only the metadata file when the metadata is unknown", () => {
     expect(nftCids("QmMeta", null)).toEqual(["QmMeta"]);
     expect(nftCids(null, null)).toEqual([]);

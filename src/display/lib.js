@@ -100,15 +100,16 @@ export function parseDisplayArgs(argv) {
 }
 
 /**
- * Lists the problems with the environment. Both token IDs are needed: an
- * Umiña is checked against the Achala pieces it may be mounted in, and an
- * Achala names its stones in the Umiña token. Recording also needs the
- * operator (who pays) and, when set, a valid HCS_SUBMIT_KEY.
+ * Lists the problems with the environment: the token of the class given, or
+ * both for status without --token. Recording also needs the operator (who
+ * pays) and, when set, a valid HCS_SUBMIT_KEY.
  * @param {Record<string, string | undefined>} env
  * @param {string} command
+ * @param {"umina" | "achala"} [tokenClass]
  */
-export function displayEnvProblems(env, command) {
-  const names = ["TREASURY_ID", "UMINA_TOKEN_ID", "ACHALA_TOKEN_ID", "HCS_TOPIC_ID", "HCS_DISPLAY_TOPIC_ID"];
+export function displayEnvProblems(env, command, tokenClass) {
+  const tokens = tokenClasses({ tokenClass }).map((c) => TOKEN_CLASSES[c].envVar);
+  const names = ["TREASURY_ID", ...tokens, "HCS_TOPIC_ID", "HCS_DISPLAY_TOPIC_ID"];
   if (command !== "status") names.unshift("OPERATOR_ID", "OPERATOR_KEY");
   const problems = envProblems(env, names);
   if (command !== "status") {

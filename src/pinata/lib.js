@@ -18,16 +18,21 @@ export function cidOf(uri) {
   return path ? path.split("/")[0] : null;
 }
 
+/** An item's `image` and each of its `files` URIs. */
+const assetUris = (item) => [item?.image, ...(Array.isArray(item?.files) ? item.files : []).map((f) => f?.uri)];
+
 /**
- * Every CID an NFT uses: its metadata file, `image` and each of `files`.
- * `metadata` is the JSON, or null when it could not be read (then only the
- * metadata file's CID is known).
+ * Every CID an NFT uses: its metadata file, `image` and each of `files`, and
+ * for an Achala each stone's in properties.uminas
+ * (umina-achala/umina-achala-web#144). `metadata` is the JSON, or null when
+ * it could not be read (then only the metadata file's CID is known).
  * @param {string | null} metadataCid
- * @param {{ image?: string, files?: Array<{ uri?: string }> } | null} metadata
+ * @param {{ image?: string, files?: Array<{ uri?: string }>, properties?: { uminas?: object[] } } | null} metadata
  * @returns {string[]}
  */
 export function nftCids(metadataCid, metadata) {
-  const uris = metadata ? [metadata.image, ...(metadata.files ?? []).map((f) => f?.uri)] : [];
+  const stones = Array.isArray(metadata?.properties?.uminas) ? metadata.properties.uminas : [];
+  const uris = metadata ? [metadata, ...stones].flatMap(assetUris) : [];
   const cids = [metadataCid, ...uris.map(cidOf)].filter(Boolean);
   return [...new Set(cids)];
 }

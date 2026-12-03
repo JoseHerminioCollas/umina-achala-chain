@@ -24,17 +24,39 @@ export function utcSeconds(date) {
   return date.toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
+/** The event field of an item ID, from its prefix (umina-achala/umina-achala-web#144). */
+const ID_FIELDS = [
+  ["UMINA-", "umina_id"],
+  ["ACHALA-", "achala_id"],
+];
+
+/**
+ * The field an item's ID is written in: umina_id for UMINA-…, achala_id for
+ * ACHALA-…. Throws for any other ID.
+ * @param {string} itemId
+ */
+export function idFieldOf(itemId) {
+  const found = ID_FIELDS.find(([prefix]) => String(itemId).startsWith(prefix));
+  if (!found) throw new Error(`item ID "${itemId}" is neither an Umiña (UMINA-…) nor an Achala (ACHALA-…)`);
+  return found[1];
+}
+
+/**
+ * The item ID an event names, umina_id or achala_id, or undefined.
+ * @param {object} event a decoded event message
+ */
+export function itemIdOfEvent(event) {
+  return event?.umina_id ?? event?.achala_id;
+}
+
 /**
  * Builds an event message with the envelope fields first, then the
- * event-specific fields. `stoneId` and `ref` are left out when not given.
- * The item's ID goes in `idField`: `umina_id` or `achala_id` for what the mint
- * writes (umina-achala/umina-achala-web#144), `stone_id` by default until the
- * other scripts move to the new key.
+ * event-specific fields. `itemId` and `ref` are left out when not given.
+ * The item's ID goes in umina_id or achala_id, after its prefix (idFieldOf).
  * Throws when the message would not fit in one HCS message.
  * @param {object} envelope
  * @param {string} envelope.event event type, e.g. "MINT" or "SALE"
- * @param {string} [envelope.stoneId] the item's ID
- * @param {string} [envelope.idField] its field name, default stone_id
+ * @param {string} [envelope.itemId] the item's ID, UMINA-… or ACHALA-…
  * @param {string} envelope.tokenId
  * @param {Array<string|number>} envelope.serials
  * @param {string} envelope.actorId account that submits the event
@@ -43,13 +65,13 @@ export function utcSeconds(date) {
  * @param {object} [fields] event-specific fields
  */
 export function buildEvent(
-  { event, stoneId, idField = "stone_id", tokenId, serials, actorId, occurredAt = new Date(), ref },
+  { event, itemId, tokenId, serials, actorId, occurredAt = new Date(), ref },
   fields = {},
 ) {
   const message = {
     event,
     schema_version: SCHEMA_VERSION,
-    ...(stoneId && { [idField]: stoneId }),
+    ...(itemId && { [idFieldOf(itemId)]: itemId }),
     token_id: String(tokenId),
     serials: serials.map(String),
     actor_id: String(actorId),

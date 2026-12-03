@@ -66,12 +66,11 @@ export function parseTransferArgs(argv) {
   const tokenProblem = tokenClassProblem(tokenClass);
   if (tokenProblem) problems.push(tokenProblem);
 
-  if (positionals.length !== 1) problems.push("give the NFT serial, or Umiña serials separated by commas (see --help)");
+  if (positionals.length !== 1) problems.push("give the NFT serial, or several separated by commas (see --help)");
   const serials = (positionals[0] ?? "").split(",");
   if (positionals.length === 1) {
     if (serials.some((s) => !/^[1-9]\d*$/.test(s))) problems.push(`serials must be positive integers, got "${positionals[0]}"`);
     else if (new Set(serials).size !== serials.length) problems.push("a serial is listed twice");
-    else if (tokenClass === "achala" && serials.length > 1) problems.push("give one Achala serial: it moves with its stones");
   }
 
   const from = values.from;
@@ -89,15 +88,15 @@ export function parseTransferArgs(argv) {
 }
 
 /**
- * Lists the problems with the environment: both wallets' IDs and keys, the
- * token(s) and the provenance topic (read for the mounted-stone checks).
+ * Lists the problems with the environment: both wallets' IDs and keys, and
+ * the class's token.
  * @param {Record<string, string | undefined>} env
  * @param {{ from: string, to: string, tokenClass: string }} input
  */
 export function transferProblems(env, { from, to, tokenClass }) {
-  const tokens = tokenClass === "achala" ? ["UMINA_TOKEN_ID", "ACHALA_TOKEN_ID"] : [TOKEN_CLASSES.umina.envVar];
+  const tokens = [TOKEN_CLASSES[tokenClass].envVar];
   const wallets = [from, to].flatMap((role) => [`${role.toUpperCase()}_ID`, `${role.toUpperCase()}_KEY`]);
-  return envProblems(env, [...wallets, ...tokens, "HCS_TOPIC_ID"]);
+  return envProblems(env, [...wallets, ...tokens]);
 }
 
 /**

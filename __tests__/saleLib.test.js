@@ -16,9 +16,7 @@ describe("recordSold", () => {
     tokenClass: "umina",
     tokenId: TokenId.fromString("0.0.2002"),
     nftId: new NftId(TokenId.fromString("0.0.2002"), 15),
-    stoneId: "UMINA-2026-AG-01",
-    stones: [],
-    uminaTokenId: null,
+    itemId: "UMINA-2026-AG-01",
     ...extra,
   });
 
@@ -28,7 +26,10 @@ describe("recordSold", () => {
     expect(out).toEqual({ saleEventTxId: "tx-0.0.3003", unlistedTxId: "tx-0.0.3004", problems: [] });
     const [[, t1, sold], [, t2, unlisted]] = submit.mock.calls;
     expect([t1, sold.event, sold.ref, sold.buyer_id, sold.sold_for]).toEqual(["0.0.3003", "SALE", "0.0.1001@1.1", "0.0.6006", "45"]);
-    expect([t2, unlisted.event, unlisted.stone_id, unlisted.serials, unlisted.reason]).toEqual([
+    // SALE names the item, an Umiña too, and lists no stones (umina-achala/umina-achala-web#144)
+    expect(sold.umina_id).toBe("UMINA-2026-AG-01");
+    expect(sold).not.toHaveProperty("from_stone_ids");
+    expect([t2, unlisted.event, unlisted.umina_id, unlisted.serials, unlisted.reason]).toEqual([
       "0.0.3004",
       "UNLISTED",
       "UMINA-2026-AG-01",
@@ -43,7 +44,7 @@ describe("recordSold", () => {
     expect(out.unlistedTxId).toBe("tx-2");
     expect(out.problems).toEqual([expect.stringMatching(/^SALE was not recorded \(busy\); record it by hand/)]);
     const failing = jest.fn().mockRejectedValue(new Error("down"));
-    const achala = plan({ tokenClass: "achala", tokenId: TokenId.fromString("0.0.2003"), nftId: new NftId(TokenId.fromString("0.0.2003"), 6), achalaId: "ACHALA-2026-PE-02", stoneId: "ACHALA-2026-PE-02", stones: [{ stone_id: "UMINA-2026-AU-01", serial: "19" }], uminaTokenId: TokenId.fromString("0.0.2002") });
+    const achala = plan({ tokenClass: "achala", tokenId: TokenId.fromString("0.0.2003"), nftId: new NftId(TokenId.fromString("0.0.2003"), 6), itemId: "ACHALA-2026-PE-02" });
     out = await recordSold("client", env, sale, achala, { submit: failing });
     expect(out.problems[1]).toBe("UNLISTED was not posted (down); post it by hand: displayEvent.js unlisted 6 --token achala --reason sold");
   });
@@ -95,7 +96,7 @@ describe("saleChecks", () => {
     tokenId: TokenId.fromString("0.0.2002"),
     nftId: new NftId(TokenId.fromString("0.0.2002"), 7),
     nftIds: [new NftId(TokenId.fromString("0.0.2002"), 7)],
-    stoneId: "UMINA-2026-QZ-01",
+    itemId: "UMINA-2026-QZ-01",
   };
   const env = { TREASURY_ID: "0.0.1001", HCS_DISPLAY_TOPIC_ID: "0.0.3004" };
   const buyer = async () => ({ key: null, notAssociated: [], balance: 1000 * 1e8 });

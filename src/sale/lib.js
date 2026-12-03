@@ -12,9 +12,8 @@
 import { parseArgs } from "util";
 import { AccountId, Hbar, NftId, TokenId, TransferTransaction } from "@hashgraph/sdk";
 import { holderProblems, readHolders } from "../nfts.js";
-import { mountIds, readDisplay } from "../provenance.js";
+import { itemOfSerial, readDisplay } from "../provenance.js";
 import { buyerAccount, latestArrival } from "../mirror.js";
-import { achalaSaleFields, achalaSalePlan, mintOfSerial, mountedProblem } from "../mint/achala.js";
 import { buildEvent, submitEvent, submitKeyProblem } from "../hcs.js";
 import { canonicalHbar, currentListing, displayFields } from "../display/lib.js";
 import { treasuryKeyProblem } from "../keys.js";
@@ -61,8 +60,7 @@ export function parseSaleArgs(argv) {
 }
 
 /**
- * Lists the problems with the serial, the price and the environment. An
- * Achala sale also needs UMINA_TOKEN_ID, to move its stones.
+ * Lists the problems with the serial, the price and the environment.
  * @param {Record<string, string | undefined>} env
  * @param {string | undefined} serial
  * @param {string | undefined} price in HBAR
@@ -72,7 +70,6 @@ export function parseSaleArgs(argv) {
 export function saleProblems(env, serial, price, tokenClass = "umina") {
   const needed = [...REQUIRED];
   needed.splice(3, 0, TOKEN_CLASSES[tokenClass].envVar);
-  if (tokenClass === "achala") needed.splice(3, 0, "UMINA_TOKEN_ID");
   const problems = envProblems(env, needed);
   const bad = serialProblem(serial);
   if (bad) problems.push(bad);
@@ -86,45 +83,26 @@ export function saleProblems(env, serial, price, tokenClass = "umina") {
 }
 
 /**
- * What a sale of one item moves, checked: an Achala moves with its mounted
- * stones, an Umiña mounted in an Achala that still exists is refused, and the
- * Treasury must hold every NFT that moves (mirror node).
- * @param {Record<string, string | undefined>} env the token IDs and TREASURY_ID
+ * What a sale of one item moves, checked: one NFT, an Umiña or an Achala (an
+ * Achala carries its stones in its metadata, umina-achala/umina-achala-web#144),
+ * minted and not burned on the provenance topic, and held by the Treasury
+ * (mirror node).
+ * @param {Record<string, string | undefined>} env the token's ID and TREASURY_ID
  * @param {object[]} events the provenance topic's events
  * @param {{ tokenClass: "umina" | "achala", serial: string }} item
  * @param {{ holders?: typeof readHolders }} [deps]
  * @returns {Promise<{ problems: string[] } | { problems: [], tokenClass: string, tokenId: TokenId,
- *   nftId: NftId, nftIds: NftId[], stoneId?: string, achalaId?: string, stones: object[], uminaTokenId: TokenId | null }>}
+ *   nftId: NftId, nftIds: NftId[], itemId: string }>}
  */
 export async function planSale(env, events, { tokenClass, serial }, { holders = readHolders } = {}) {
-  const isAchala = tokenClass === "achala";
   const tokenId = TokenId.fromString(env[TOKEN_CLASSES[tokenClass].envVar]);
   const nftId = new NftId(tokenId, Number(serial));
-  const ids = mountIds(env, serial);
-  let plan = { stones: [] };
-  if (isAchala) {
-    plan = achalaSalePlan(events, ids);
-    if (plan.problems.length) return { problems: plan.problems };
-  } else {
-    const mounted = mountedProblem(events, ids);
-    if (mounted) return { problems: [mounted] };
-  }
-  const uminaTokenId = isAchala ? TokenId.fromString(env.UMINA_TOKEN_ID) : null;
-  const nftIds = [nftId, ...plan.stones.map((s) => new NftId(uminaTokenId, Number(s.serial)))];
+  const { problems, itemId } = itemOfSerial(events, tokenClass, tokenId.toString(), serial);
+  if (problems.length) return { problems };
+  const nftIds = [nftId];
   const held = holderProblems(nftIds, await holders(nftIds), env.TREASURY_ID);
   if (held.length) return { problems: held };
-  return {
-    problems: [],
-    tokenClass,
-    tokenId,
-    nftId,
-    nftIds,
-    // the item's own stone_id, from its MINT (an Achala's is its achalaId)
-    stoneId: mintOfSerial(events, tokenId.toString(), serial)?.event.stone_id,
-    ...(isAchala && { achalaId: plan.achalaId }),
-    stones: plan.stones,
-    uminaTokenId,
-  };
+  return { problems: [], tokenClass, tokenId, nftId, nftIds, itemId };
 }
 
 /**
@@ -150,7 +128,7 @@ export async function saleChecks(env, plan, { buyerId, price }, deps = {}) {
   const out = { problems: [], warnings: [], listed: null };
   const tokenId = plan.tokenId.toString();
   const serial = String(plan.nftId.serial);
-  const item = plan.stoneId ? `${plan.stoneId} (${plan.nftId})` : String(plan.nftId);
+  const item = plan.itemId ? `${plan.itemId} (${plan.nftId})` : String(plan.nftId);
   const asked = canonicalHbar(price.toBigNumber().toFixed());
 
   // The listing on the site: listed since the NFT last came to the Treasury
@@ -169,7 +147,7 @@ export async function saleChecks(env, plan, { buyerId, price }, deps = {}) {
     out.warnings.push(`the listing was not checked (${err.message})`);
   }
 
-  // The buyer can receive every token that moves, and pay the price
+  // The buyer can receive the token, and pay the price
   const tokenIds = [...new Set(plan.nftIds.map((id) => id.tokenId.toString()))];
   try {
     const buyer = await account(String(buyerId), tokenIds);
@@ -196,7 +174,7 @@ export async function saleChecks(env, plan, { buyerId, price }, deps = {}) {
 
 /**
  * The one atomic transfer of a sale, not yet frozen: the buyer pays the price
- * to UA, and the Treasury sends every NFT of the plan to the buyer.
+ * to UA, and the Treasury sends the NFT to the buyer.
  * @param {{ uaId: string, treasuryId: string, buyerId: string, price: import("@hashgraph/sdk").Hbar }} parties
  * @param {{ tokenClass: string, nftId: NftId, nftIds: NftId[] }} plan from planSale
  * @returns {TransferTransaction}
@@ -217,11 +195,10 @@ export function saleTransaction({ uaId, treasuryId, buyerId, price }, plan) {
  * @param {object} plan from planSale
  */
 export function saleEvent({ uaId, treasuryId, buyerId, price, saleTxId }, plan) {
-  const isAchala = plan.tokenClass === "achala";
   return buildEvent(
     {
       event: "SALE",
-      ...(isAchala && { stoneId: plan.achalaId }),
+      itemId: plan.itemId,
       tokenId: plan.tokenId,
       serials: [String(plan.nftId.serial)],
       actorId: uaId,
@@ -234,7 +211,6 @@ export function saleEvent({ uaId, treasuryId, buyerId, price, saleTxId }, plan) 
       sold_for: price.toBigNumber().toString(),
       currency: "HBAR",
       price_tinybars: price.toTinybars().toString(),
-      ...(isAchala && achalaSaleFields(plan.stones, plan.uminaTokenId)),
     },
   );
 }
@@ -266,7 +242,7 @@ export async function recordSold(client, env, sale, plan, { submitKey = null, su
   if (!unlist) return out;
   try {
     const message = buildEvent(
-      { event: "UNLISTED", stoneId: plan.stoneId, tokenId: plan.tokenId, serials: [serial], actorId: sale.uaId },
+      { event: "UNLISTED", itemId: plan.itemId, tokenId: plan.tokenId, serials: [serial], actorId: sale.uaId },
       displayFields({ command: "unlisted", reason: "sold" }),
     );
     out.unlistedTxId = await submit(client, env.HCS_DISPLAY_TOPIC_ID, message, submitKey);

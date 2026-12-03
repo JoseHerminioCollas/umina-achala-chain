@@ -105,7 +105,7 @@ describe("pinAndMint (publish.js)", () => {
     fs.writeFileSync(file, "jpeg");
     const asset = { file, mime: "image/jpeg" };
     return {
-      stoneId: "UMINA-2026-CH-03",
+      itemId: "UMINA-2026-CH-03",
       metadata: { name: "Chrysocolla", properties: { umina_id: "UMINA-2026-CH-03" } },
       images: [],
       documents: [],

@@ -15,20 +15,18 @@ describe("roleProblems", () => {
     expect(roleProblems({ ...base, MERCHANT_ID: "0.0.2", MERCHANT_KEY: KEY }, "merchant")).toEqual([]);
   });
 
-  test("--token achala needs both tokens: an Achala moves with its stones (umina-achala-chain#26, #28)", () => {
+  test("--token achala needs only the Achala token: an Achala is one NFT (umina-achala/umina-achala-web#144)", () => {
     const buyer = { ...base, BUYER_ID: "0.0.6", BUYER_KEY: KEY };
     expect(roleProblems(buyer, "buyer", "achala")).toEqual(["ACHALA_TOKEN_ID is not set"]);
     expect(roleProblems({ ...buyer, ACHALA_TOKEN_ID: "0.0.8" }, "buyer", "achala")).toEqual([]);
     const { UMINA_TOKEN_ID, ...noUmina } = buyer;
-    expect(roleProblems({ ...noUmina, ACHALA_TOKEN_ID: "0.0.8" }, "buyer", "achala")).toEqual([
-      "UMINA_TOKEN_ID is not set",
-    ]);
+    expect(roleProblems({ ...noUmina, ACHALA_TOKEN_ID: "0.0.8" }, "buyer", "achala")).toEqual([]);
   });
 });
 
 describe("tokenVars", () => {
-  test("an Achala also needs the Umiña token, since its stones move with it", () => {
+  test("each class needs its own token only", () => {
     expect(tokenVars()).toEqual(["UMINA_TOKEN_ID"]);
-    expect(tokenVars("achala")).toEqual(["UMINA_TOKEN_ID", "ACHALA_TOKEN_ID"]);
+    expect(tokenVars("achala")).toEqual(["ACHALA_TOKEN_ID"]);
   });
 });

@@ -8,7 +8,7 @@ import {
 describe("royaltyCount (umina-achala-chain#28)", () => {
   const nft = (token, serial) => ({ tokenId: { toString: () => token }, serial });
 
-  test("one per token: an Umiña alone 1, an Achala with stones 2, however many stones", () => {
+  test("one per token among the NFTs that move together, however many NFTs", () => {
     expect(royaltyCount([nft("0.0.5", 1)])).toBe(1);
     expect(royaltyCount([nft("0.0.8", 3), nft("0.0.5", 7)])).toBe(2);
     expect(royaltyCount([nft("0.0.8", 5), nft("0.0.5", 10), nft("0.0.5", 11), nft("0.0.5", 12)])).toBe(2);
@@ -27,9 +27,9 @@ describe("consignmentSplit (umina-achala-chain#30)", () => {
     });
   });
 
-  test("an Achala with its stones pays two royalties (one per token, #28): 200 HBAR ends 140 / 60", () => {
-    // Testnet, #22: Achala D with quartz D for 200 HBAR paid 2 × 7.368 when the
-    // split assumed one royalty, leaving the merchant 66.3%. With two:
+  test("two tokens moving together pay two royalties (one per token, #28): 200 HBAR ends 140 / 60", () => {
+    // Testnet, #22: an Achala moved with an Umiña for 200 HBAR paid 2 × 7.368
+    // when the split assumed one royalty, leaving the merchant 66.3%. With two:
     expect(consignmentSplit(20_000_000_000n, undefined, 2)).toEqual({
       merchant: 15_555_555_556n,
       ua: 4_444_444_444n,
@@ -115,50 +115,32 @@ describe("consignmentProblems", () => {
   });
 });
 
-describe("consignmentNfts (umina-achala-chain#28)", () => {
+describe("consignmentNfts: one NFT, an Umiña or an Achala (umina-achala/umina-achala-web#144)", () => {
   const env = { UMINA_TOKEN_ID: "0.0.2002", ACHALA_TOKEN_ID: "0.0.8008" };
   const events = [
-    { event: "MINT", stone_id: "UMINA-2026-CH-03", token_id: "0.0.2002", serials: ["3"] },
-    { event: "MINT", stone_id: "UMINA-2026-AU-01", token_id: "0.0.2002", serials: ["4"] },
-    { event: "MINT", stone_id: "UMINA-2026-QZ-02", token_id: "0.0.2002", serials: ["5"] },
-    {
-      event: "MINT",
-      stone_id: "ACHALA-2026-RI-01",
-      token_id: "0.0.8008",
-      serials: ["1"],
-      from_stone_ids: ["UMINA-2026-CH-03", "UMINA-2026-AU-01"],
-    },
+    { event: "MINT", umina_id: "UMINA-2026-QZ-02", token_id: "0.0.2002", serials: ["5"] },
+    { event: "MINT", achala_id: "ACHALA-2026-RI-01", token_id: "0.0.8008", serials: ["1"] },
   ].map((event, i) => ({ sequence_number: i + 1, event }));
 
-  test("an Umiña not in an Achala moves alone", () => {
-    const plan = consignmentNfts(events, env, "5");
-    expect(plan.problems).toEqual([]);
-    expect(plan.nftIds.map(String)).toEqual(["0.0.2002/5"]);
-    expect(plan.fields).toEqual({});
+  test("an Umiña moves alone, named by its umina_id", () => {
+    expect(consignmentNfts(events, env, "5")).toEqual({
+      problems: [],
+      nftIds: [expect.anything()],
+      itemId: "UMINA-2026-QZ-02",
+    });
+    expect(consignmentNfts(events, env, "5").nftIds.map(String)).toEqual(["0.0.2002/5"]);
   });
 
-  test("an Umiña in an Achala is refused on its own", () => {
-    expect(consignmentNfts(events, env, "3").problems).toEqual([
-      expect.stringContaining("UMINA-2026-CH-03 (0.0.2002/3) is mounted in Achala ACHALA-2026-RI-01"),
-    ]);
-  });
-
-  test("an Achala moves with its stones and names them for the event", () => {
+  test("an Achala moves alone too, named by its achala_id", () => {
     const plan = consignmentNfts(events, env, "1", "achala");
     expect(plan.problems).toEqual([]);
-    expect(plan.nftIds.map(String)).toEqual(["0.0.8008/1", "0.0.2002/3", "0.0.2002/4"]);
-    expect(plan.stoneId).toBe("ACHALA-2026-RI-01");
-    expect(plan.fields).toEqual({
-      from_stone_ids: ["UMINA-2026-CH-03", "UMINA-2026-AU-01"],
-      umina_token_id: "0.0.2002",
-      umina_serials: ["3", "4"],
-    });
+    expect(plan.nftIds.map(String)).toEqual(["0.0.8008/1"]);
+    expect(plan.itemId).toBe("ACHALA-2026-RI-01");
   });
 
-  test("a burned Achala is refused", () => {
+  test("refuses a serial with no MINT, and a burned one", () => {
+    expect(consignmentNfts(events, env, "9").problems).toEqual(["Umiña 0.0.2002/9 has no MINT event on the provenance topic"]);
     const burned = [...events, { sequence_number: 9, event: { event: "BURN", token_id: "0.0.8008", serials: ["1"] } }];
-    expect(consignmentNfts(burned, env, "1", "achala").problems).toEqual([
-      "Achala 0.0.8008/1 is burned (the piece was taken apart)",
-    ]);
+    expect(consignmentNfts(burned, env, "1", "achala").problems).toEqual(["Achala 0.0.8008/1 is burned"]);
   });
 });

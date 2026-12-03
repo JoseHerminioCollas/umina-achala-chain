@@ -24,7 +24,6 @@ const baseEnv = () => ({
   BUYER_KEY: buyerKey.toStringDer(),
   UMINA_TOKEN_ID: "0.0.2002",
   ACHALA_TOKEN_ID: "0.0.8008",
-  HCS_TOPIC_ID: "0.0.3003",
 });
 
 describe("testnet/lib.js", () => {
@@ -67,17 +66,18 @@ describe("testnet/lib.js", () => {
       "--from must be merchant or buyer",
     ]);
     expect(parseTransferArgs(["2,3", "--token", "achala", "--from", "buyer", "--to", "buyer"]).problems).toEqual([
-      "give one Achala serial: it moves with its stones",
       "--from and --to must be different wallets",
     ]);
     expect(parseTransferArgs(["--from", "buyer"]).problems).toEqual([
-      "give the NFT serial, or Umiña serials separated by commas (see --help)",
+      "give the NFT serial, or several separated by commas (see --help)",
     ]);
     expect(parseTransferArgs(["5", "--from", "buyer", "--price", "1"]).problems[0]).toContain("--price");
   });
 
-  test("needs both wallets' IDs and keys, the token(s) and the topic", () => {
+  test("needs both wallets' IDs and keys and the class's token, not the topic", () => {
     expect(transferProblems(baseEnv(), { from: "merchant", to: "buyer", tokenClass: "achala" })).toEqual([]);
+    const { UMINA_TOKEN_ID, ...achalaOnly } = baseEnv();
+    expect(transferProblems(achalaOnly, { from: "merchant", to: "buyer", tokenClass: "achala" })).toEqual([]);
     const env = baseEnv();
     delete env.BUYER_KEY;
     delete env.UMINA_TOKEN_ID;
@@ -200,35 +200,12 @@ describe("transferBetweenWallets.js", () => {
     expect(logged()).toContain("recordEvent.js records one NFT per SALE");
   });
 
-  const topic = [
-    { event: "MINT", stone_id: "UMINA-2026-CH-03", token_id: "0.0.2002", serials: ["3"] },
-    {
-      event: "MINT",
-      stone_id: "ACHALA-2026-RI-01",
-      token_id: "0.0.8008",
-      serials: ["1"],
-      from_stone_ids: ["UMINA-2026-CH-03"],
-    },
-  ];
-
-  test("--token achala moves the piece with its stones", async () => {
-    mockDependencies({ topicEvents: topic });
+  test("--token achala moves the one Achala NFT (umina-achala/umina-achala-web#144)", async () => {
+    mockDependencies();
     await runScript("1", "--token", "achala", "--from", "merchant", "--hbar", "10");
 
-    expect(callsTo("addNftTransfer").map((a) => a.map(String))).toEqual([
-      ["0.0.8008/1", "0.0.4004", "0.0.6006"],
-      ["0.0.2002/3", "0.0.4004", "0.0.6006"],
-    ]);
+    expect(callsTo("addNftTransfer").map((a) => a.map(String))).toEqual([["0.0.8008/1", "0.0.4004", "0.0.6006"]]);
     expect(logged()).toContain("--payment on_chain --sold-for 10 --token achala");
-  });
-
-  test("refuses a stone mounted in an Achala, and sends nothing", async () => {
-    mockDependencies({ topicEvents: topic });
-    await runScript("3", "--from", "merchant");
-
-    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("is mounted in Achala ACHALA-2026-RI-01"));
-    expect(calls.tx).toBeNull();
-    expect(process.exitCode).toBe(1);
   });
 
   test("refuses when the sender does not hold the NFT, also on --dry-run", async () => {
@@ -241,13 +218,11 @@ describe("transferBetweenWallets.js", () => {
     expect(process.exitCode).toBe(1);
   });
 
-  test("--dry-run reads the topic and the holder and sends nothing", async () => {
+  test("--dry-run reads only the holder and sends nothing", async () => {
     mockDependencies();
     await runScript("5", "--from", "merchant", "--dry-run");
 
     expect(calls.mirror).toEqual([
-      "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.3003",
-      "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.3003/messages?limit=100&order=asc",
       "https://testnet.mirrornode.hedera.com/api/v1/tokens/0.0.2002/nfts/5",
     ]);
     expect(calls.tx).toBeNull();

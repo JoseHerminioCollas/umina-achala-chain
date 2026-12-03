@@ -98,12 +98,14 @@ describe("displayEnvProblems", () => {
     expect(displayEnvProblems(env, "listed")).toEqual([]);
   });
 
-  test("both topics and both tokens are needed", () => {
+  test("both topics are needed, and the class's token; status without --token needs both tokens", () => {
     const { HCS_DISPLAY_TOPIC_ID, ACHALA_TOKEN_ID, ...rest } = env;
-    expect(displayEnvProblems(rest, "listed")).toEqual([
+    expect(displayEnvProblems(rest, "listed", "umina")).toEqual(["HCS_DISPLAY_TOPIC_ID is not set"]);
+    expect(displayEnvProblems(rest, "listed", "achala")).toEqual([
       "ACHALA_TOKEN_ID is not set",
       "HCS_DISPLAY_TOPIC_ID is not set",
     ]);
+    expect(displayEnvProblems({ ...env, ACHALA_TOKEN_ID: undefined }, "status")).toEqual(["ACHALA_TOKEN_ID is not set"]);
   });
 
   test("status reads only, so it needs no operator key or submit key", () => {

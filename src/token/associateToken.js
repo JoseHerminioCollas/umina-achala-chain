@@ -1,13 +1,12 @@
 /**
  * @file associateToken.js
- * @description Associates the Umiña token, or with --token achala both the
- * Achala and the Umiña tokens, with a merchant or buyer test account on
- * Hedera (NETWORK, required). An account must associate a token before it can
- * receive one of its NFTs: the buyer before sellConsigned.js or
- * sellOwnItem.js, the merchant before consignToMerchant.js (which also does it
- * for the merchant). An Achala moves with its Umiña stones, so --token achala
- * associates both tokens (umina-achala-chain#26, #28); a token already
- * associated is skipped.
+ * @description Associates the Umiña token, or with --token achala the Achala
+ * token, with a merchant or buyer test account on Hedera (NETWORK, required).
+ * An account must associate a token before it can receive one of its NFTs:
+ * the buyer before sellConsigned.js or sellOwnItem.js, the merchant before
+ * consignToMerchant.js (which also does it for the merchant). An Achala is
+ * one NFT that carries its stones (umina-achala/umina-achala-web#144), so it
+ * needs only its own token; a token already associated is skipped.
  *
  * Run from the command line, with NETWORK set (testnet or mainnet; it has no
  * default and the script refuses to run without it, see src/network.js):
@@ -48,7 +47,7 @@ Usage: NETWORK=testnet node src/token/associateToken.js <merchant|buyer> [--toke
 
   <merchant|buyer>       the account: MERCHANT_ID/KEY or BUYER_ID/KEY
   --token umina|achala   umina (default) associates the Umiña token; achala
-                         associates both, since an Achala moves with its stones`;
+                         the Achala token`;
 
 // Exported so tests can wait for the run to finish
 export const done = runScript("Association failed", async (session) => {

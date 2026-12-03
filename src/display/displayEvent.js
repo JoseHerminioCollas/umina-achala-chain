@@ -15,11 +15,10 @@
  *
  * Only items the Treasury holds are listed (Phase 2B: UA's own items, no
  * consignment). Before recording, every run checks on the mirror node that
- * the NFT exists and takes its stone_id from its MINT on the provenance
- * topic. listed also checks that the NFT is not burned and is held by the
- * Treasury, and refuses an Umiña mounted in an Achala that still exists (it
- * is sold with its Achala, which is listed as one item at one price).
- * unlisted does not: it only clears a listing, so an item already sold (held
+ * the NFT exists and takes its item ID (umina_id or achala_id) from its MINT
+ * on the provenance topic. listed also checks that the NFT is not burned and
+ * is held by the Treasury. An Achala is one item, one NFT, at one price
+ * (umina-achala/umina-achala-web#144). unlisted does not: it only clears a listing, so an item already sold (held
  * by its buyer) can be unlisted, as after a sale whose UNLISTED failed (#50).
  *
  * A listing counts only if it was made after the NFT last arrived in the
@@ -38,9 +37,8 @@
 import { readHolders, holderProblems } from "../nfts.js";
 import { NftId, TokenId } from "@hashgraph/sdk";
 import { accountNfts, latestArrival } from "../mirror.js";
-import { buildEvent, loadSubmitKey, submitEvent } from "../hcs.js";
-import { mountIds, readDisplay, readProvenance } from "../provenance.js";
-import { mintOfSerial, mountedProblem, mountedStones } from "../mint/achala.js";
+import { buildEvent, itemIdOfEvent, loadSubmitKey, submitEvent } from "../hcs.js";
+import { mintOfSerial, readDisplay, readProvenance } from "../provenance.js";
 import { TOKEN_CLASSES } from "../token/lib.js";
 import {
   CURRENCY,
@@ -75,18 +73,11 @@ Usage:
 async function prepareEvent(env, provenance, display) {
   const { tokenClass, serial, command } = input;
   const tokenId = env[TOKEN_CLASSES[tokenClass].envVar];
-  const ids = mountIds(env, serial);
 
-  // The stone_id comes from the item's MINT, never typed
+  // The item ID comes from the item's MINT, never typed
   const mint = mintOfSerial(provenance, tokenId, serial);
   if (!mint) return { problems: [`${tokenId}/${serial} has no MINT on the provenance topic. Check the serial and --token.`] };
-
-  // A stone mounted in an Achala is sold with it, so it is not listed alone.
-  // It can still be unlisted, to clear a listing made before it was mounted.
-  if (tokenClass === "umina" && command === "listed") {
-    const mounted = mountedProblem(provenance, ids);
-    if (mounted) return { problems: [mounted] };
-  }
+  const itemId = itemIdOfEvent(mint.event);
 
   // Held by the Treasury now (mirror node). Only a LISTED needs it: an
   // UNLISTED only clears a listing, so an item already sold (held by its
@@ -110,15 +101,16 @@ async function prepareEvent(env, provenance, display) {
   const since = await latestArrival(tokenId, serial, env.TREASURY_ID);
   const listing = currentListing(display, tokenId, serial, since);
   const problem = listingProblem(input, listing);
-  if (problem) return { problems: [`${mint.event.stone_id} (${tokenId}/${serial}): ${problem}`] };
+  if (problem) return { problems: [`${itemId} (${tokenId}/${serial}): ${problem}`] };
 
   return {
     listing,
     heldBy,
+    itemId,
     event: buildEvent(
       {
         event: DISPLAY_EVENTS[command],
-        stoneId: mint.event.stone_id,
+        itemId,
         tokenId,
         serials: [serial],
         actorId: env.OPERATOR_ID,
@@ -133,15 +125,13 @@ async function showStatus(env, provenance, display) {
   const rows = [];
   for (const tokenClass of tokenClasses(input)) {
     const tokenId = env[TOKEN_CLASSES[tokenClass].envVar];
-    const mounted = tokenClass === "umina" ? mountedStones(provenance, env.ACHALA_TOKEN_ID) : new Map();
     const nfts = await accountNfts(env.TREASURY_ID, tokenId);
     for (const { serial_number: serial } of nfts.sort((a, b) => a.serial_number - b.serial_number)) {
-      const stoneId = mintOfSerial(provenance, tokenId, serial)?.event.stone_id ?? "(no MINT)";
-      const achala = mounted.get(stoneId);
+      const mint = mintOfSerial(provenance, tokenId, serial);
+      const itemId = (mint && itemIdOfEvent(mint.event)) ?? "(no MINT)";
       const listing = currentListing(display, tokenId, serial, await latestArrival(tokenId, serial, env.TREASURY_ID));
-      let state = listing.listed ? `listed, ${listing.price} ${CURRENCY}` : "not listed";
-      if (achala) state = `in Achala ${achala.event.stone_id}${listing.listed ? ` (still ${state}: unlist it)` : ""}`;
-      rows.push({ token: TOKEN_CLASSES[tokenClass].name, serial, stone_id: stoneId, state });
+      const state = listing.listed ? `listed, ${listing.price} ${CURRENCY}` : "not listed";
+      rows.push({ token: TOKEN_CLASSES[tokenClass].name, serial, item_id: itemId, state });
     }
   }
   if (!rows.length) {
@@ -156,7 +146,7 @@ async function showStatus(env, provenance, display) {
 runScript("Display event failed", async (session) => {
   // --- 1. Check the arguments and the environment ---
   const problems = [...input.problems];
-  if (!problems.length) problems.push(...displayEnvProblems(process.env, input.command));
+  if (!problems.length) problems.push(...displayEnvProblems(process.env, input.command, input.tokenClass));
   if (problems.length) return fail(problems);
 
   // --- 2. Read both topics ---
@@ -174,7 +164,7 @@ runScript("Display event failed", async (session) => {
   const prepared = await prepareEvent(process.env, provenance.events, display.events);
   if (prepared.problems) return fail(prepared.problems);
   const was = prepared.listing.listed ? `listed at ${prepared.listing.price} ${CURRENCY}` : "not listed";
-  console.log(`✅ ${prepared.event.stone_id} ${prepared.heldBy}, ${was}. ${prepared.event.event} event:`);
+  console.log(`✅ ${prepared.itemId} ${prepared.heldBy}, ${was}. ${prepared.event.event} event:`);
   console.log(JSON.stringify(prepared.event, null, 2));
 
   if (input.dryRun) {
@@ -192,7 +182,7 @@ runScript("Display event failed", async (session) => {
   );
   console.table({
     event: prepared.event.event,
-    stone_id: prepared.event.stone_id,
+    item_id: prepared.itemId,
     nft: `${prepared.event.token_id}/${input.serial}`,
     ...(prepared.event.price && { price: `${prepared.event.price} ${CURRENCY}` }),
     hcs_tx_id: hcsTxId,

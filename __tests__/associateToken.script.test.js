@@ -83,41 +83,39 @@ describe("associateToken.js", () => {
     expect(process.exitCode).toBeUndefined();
   });
 
-  test("--token achala associates both tokens: an Achala moves with its stones (#28)", async () => {
+  test("--token achala associates the Achala token only: an Achala is one NFT (umina-achala/umina-achala-web#144)", async () => {
     mockDependencies();
     await runScript("buyer", "--token", "achala");
 
-    expect(calls.associated.map((r) => r.tokens)).toEqual([["0.0.2002"], ["0.0.4004"]]);
+    expect(calls.associated.map((r) => r.tokens)).toEqual([["0.0.4004"]]);
     expect(process.exitCode).toBeUndefined();
   });
 
-  test("skips a token already associated and associates the other", async () => {
-    mockDependencies({ associated: ["0.0.2002"] });
+  test("skips a token already associated", async () => {
+    mockDependencies({ associated: ["0.0.4004"] });
     await runScript("buyer", "--token", "achala");
 
-    expect(console.log).toHaveBeenCalledWith("ℹ️  buyer 0.0.6006 already associated 0.0.2002");
-    expect(console.log).toHaveBeenCalledWith("✅ buyer 0.0.6006 associated 0.0.4004");
+    expect(console.log).toHaveBeenCalledWith("ℹ️  buyer 0.0.6006 already associated 0.0.4004");
     expect(process.exitCode).toBeUndefined();
   });
 
-  test("--dry-run lists both tokens for --token achala and sends nothing", async () => {
+  test("--dry-run lists the Achala token for --token achala and sends nothing", async () => {
     mockDependencies();
     await runScript("buyer", "--token", "achala", "--dry-run");
 
-    expect(console.log).toHaveBeenCalledWith("Would associate 0.0.2002 with buyer 0.0.6006");
     expect(console.log).toHaveBeenCalledWith("Would associate 0.0.4004 with buyer 0.0.6006");
+    expect(console.log).not.toHaveBeenCalledWith("Would associate 0.0.2002 with buyer 0.0.6006");
     expect(calls.forTestnet).not.toHaveBeenCalled();
     expect(calls.associated).toEqual([]);
   });
 
-  test("--token achala needs UMINA_TOKEN_ID too and sends nothing without it", async () => {
+  test("--token achala does not need UMINA_TOKEN_ID", async () => {
     delete process.env.UMINA_TOKEN_ID;
     mockDependencies();
-    await runScript("buyer", "--token", "achala");
+    await runScript("buyer", "--token", "achala", "--dry-run");
 
-    expect(console.error).toHaveBeenCalledWith("   - UMINA_TOKEN_ID is not set");
-    expect(calls.forTestnet).not.toHaveBeenCalled();
-    expect(process.exitCode).toBe(1);
+    expect(console.error).not.toHaveBeenCalled();
+    expect(process.exitCode).toBeUndefined();
   });
 
   test("an extra argument is refused and nothing is sent", async () => {

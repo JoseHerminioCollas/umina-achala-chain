@@ -2,12 +2,13 @@
  * @file provenance.js
  * @description Reading the provenance topic, shared by the scripts that check
  * an item against it before acting (umina-achala-chain#29): the read with one
- * error message, and the mounted-stone check with the token IDs from the
- * environment (#24). The display topic is read the same way (#43).
+ * error message, and finding a serial's MINT and BURN. The display topic is
+ * read the same way (#43).
  */
 
 import { topicEvents } from "./mirror.js";
-import { mountedProblem } from "./mint/achala.js";
+import { itemIdOfEvent } from "./hcs.js";
+import { TOKEN_CLASSES } from "./token/lib.js";
 
 /**
  * Reads every event on the provenance topic (HCS_TOPIC_ID) from the mirror
@@ -37,15 +38,36 @@ export async function readDisplay(env, read = topicEvents) {
   }
 }
 
-/** The token IDs mountedProblem and achalaSalePlan need, from the environment, for one Umiña or Achala serial. */
-export function mountIds(env, serial) {
-  return { uminaTokenId: env.UMINA_TOKEN_ID, achalaTokenId: env.ACHALA_TOKEN_ID, serial };
+/** The MINT event of a serial of a token, or undefined. */
+export function mintOfSerial(events, tokenId, serial) {
+  return events.find(
+    ({ event }) =>
+      event.event === "MINT" &&
+      event.token_id === String(tokenId) &&
+      (event.serials ?? []).map(String).includes(String(serial)),
+  );
+}
+
+/** True when a BURN event names this serial of this token. */
+export function isBurned(events, tokenId, serial) {
+  return events.some(
+    ({ event }) =>
+      event.event === "BURN" &&
+      event.token_id === String(tokenId) &&
+      (event.serials ?? []).map(String).includes(String(serial)),
+  );
 }
 
 /**
- * A problem when the Umiña serial is mounted in an Achala that still exists,
- * or null: mountedProblem with the token IDs from the environment.
+ * The item ID of a serial, from its MINT on the provenance topic, or the
+ * problem: no MINT, or burned.
+ * @returns {{ problems: string[], itemId?: string }}
  */
-export function mountedStoneProblem(events, env, serial) {
-  return mountedProblem(events, mountIds(env, serial));
+export function itemOfSerial(events, tokenClass, tokenId, serial) {
+  const { name } = TOKEN_CLASSES[tokenClass];
+  const nft = `${tokenId}/${serial}`;
+  const mint = mintOfSerial(events, tokenId, serial);
+  if (!mint) return { problems: [`${name} ${nft} has no MINT event on the provenance topic`] };
+  if (isBurned(events, tokenId, serial)) return { problems: [`${name} ${nft} is burned`] };
+  return { problems: [], itemId: itemIdOfEvent(mint.event) };
 }

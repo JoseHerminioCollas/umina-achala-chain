@@ -20,13 +20,9 @@
  *
  * --token chooses the token class (default umina, UMINA_TOKEN_ID). Use
  * --token achala (ACHALA_TOKEN_ID) for the jewelry class, e.g. to burn the
- * Achala NFT of a piece that is disassembled; its Umiña NFTs are kept
- * (umina-achala-chain#16).
- *
- * wipe and burn of an Umiña refuse a serial mounted in an Achala that still
- * exists: burn the Achala instead (--token achala), which frees its stones
- * (umina-achala-chain#24). The provenance topic is read for that first, also
- * on --dry-run.
+ * Achala NFT of a piece that is disassembled. An Achala is one NFT that
+ * carries its stones in its metadata (umina-achala/umina-achala-web#144), so
+ * burning it burns nothing else.
  *
  * wipe and burn change an item, so they record a BURN event in the
  * provenance topic (#10) with the reason and how it happened (method "wipe"
@@ -55,7 +51,6 @@ import {
 } from "./lib.js";
 import { parseEcdsaKey } from "../keys.js";
 import { buildEvent, loadSubmitKey, submitEvent } from "../hcs.js";
-import { mountedStoneProblem, readProvenance } from "../provenance.js";
 import { fail, loadEnv, runScript } from "../script.js";
 
 loadEnv();
@@ -119,13 +114,6 @@ runScript("Token admin failed", async (session) => {
   const tokenId = TokenId.fromString(process.env[TOKEN_CLASSES[input.tokenClass].envVar]);
   const { key } = ADMIN_COMMANDS[input.command];
 
-  // An Umiña in an Achala is burned only by burning the Achala (#24)
-  if (input.tokenClass === "umina" && (input.command === "wipe" || input.command === "burn")) {
-    const { events, problem } = await readProvenance(process.env);
-    if (problem) return fail([problem]);
-    const mounted = mountedStoneProblem(events, process.env, input.serial);
-    if (mounted) return fail([`${mounted}; burn the Achala first (--token achala)`]);
-  }
   // "Would …" only on a dry run; a real run says what it is about to send
   console.log(`${input.dryRun ? "Would" : "About to"} ${describe(input, process.env, tokenId)}, signed by ${key}.`);
   if (input.dryRun) {

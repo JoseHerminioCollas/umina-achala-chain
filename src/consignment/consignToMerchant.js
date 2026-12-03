@@ -1,21 +1,20 @@
 /**
  * @file consignToMerchant.js
  * @description Consigns a minted Umiña NFT serial, or with --token achala an
- * Achala with every Umiña stone in it, to a merchant on Hedera (NETWORK,
- * required): the merchant associates the token(s), the treasury transfers the
- * NFT(s) to the merchant in one transfer, the merchant grants UA (the
- * operator account) an NFT allowance on each so UA can sell them, and the
- * transfer is recorded in HCS as one ISSUED_TO_OWNER (umina-achala-chain#10,
- * #18, #28).
+ * Achala (one NFT that carries its stones, umina-achala/umina-achala-web#144),
+ * to a merchant on Hedera (NETWORK, required): the merchant associates the
+ * token, the treasury transfers the NFT to the merchant, the merchant grants
+ * UA (the operator account) an NFT allowance on it so UA can sell it, and the
+ * transfer is recorded in HCS as ISSUED_TO_OWNER (umina-achala-chain#10, #18,
+ * #28).
  *
  * Run from the command line, with NETWORK set (testnet or mainnet; it has no
  * default and the script refuses to run without it, see src/network.js):
  * NETWORK=testnet node src/consignment/consignToMerchant.js <serial> [--token umina|achala] [--dry-run]
  *
- * An Umiña mounted in an Achala that still exists is refused: it moves only
- * with its Achala (umina-achala-chain#24). An Achala moves with the stones
- * its MINT lists (at most 9, one transfer of 10 NFTs). The provenance topic
- * and the holders (mirror node) are read first, also on --dry-run.
+ * The serial must have a MINT event and no BURN on the provenance topic,
+ * which gives its item ID for the event, and the Treasury must hold it
+ * (mirror node); both are read first, also on --dry-run.
  *
  * The event is recorded only after the transfer and the allowance have both
  * succeeded. If a step fails after the NFTs have moved, the script says what
@@ -46,15 +45,14 @@ const REQUIRED = ["OPERATOR_ID", "OPERATOR_KEY", "TREASURY_ID", "HCS_TOPIC_ID", 
 let transferTxId;
 let moving;
 
-const USAGE = `Consign an Umiña serial, or an Achala with its stones, to the merchant: the
-merchant associates the token(s), the Treasury sends the NFT(s), the merchant
-gives UA an allowance on each, and ISSUED_TO_OWNER is recorded. A stone
-mounted in an Achala is refused on its own.
+const USAGE = `Consign an Umiña or an Achala serial to the merchant: the merchant
+associates the token, the Treasury sends the NFT, the merchant gives UA an
+allowance on it, and ISSUED_TO_OWNER is recorded.
 
 Usage: NETWORK=testnet node src/consignment/consignToMerchant.js <serial> [--token umina|achala] [--dry-run]
 
   <serial>               the NFT serial in the class's token
-  --token umina|achala   the token class (default umina); an Achala moves with its stones`;
+  --token umina|achala   the token class (default umina)`;
 
 // Exported so tests can wait for the run to finish
 export const done = runScript("Consignment failed", async (session) => {
@@ -76,8 +74,7 @@ export const done = runScript("Consignment failed", async (session) => {
   const merchantKey = parseEcdsaKey(process.env.MERCHANT_KEY);
   const treasuryKey = process.env.TREASURY_KEY ? parseEcdsaKey(process.env.TREASURY_KEY) : null;
 
-  // --- 2. What moves, from the provenance topic: a stone alone only when it
-  // is not in an Achala (#24); an Achala with its stones (#28) ---
+  // --- 2. What moves, from the provenance topic: the NFT, minted and not burned ---
   const { events, problem } = await readProvenance(process.env);
   if (problem) return fail([problem]);
   const plan = consignmentNfts(events, process.env, serial, tokenClass);
@@ -124,7 +121,7 @@ export const done = runScript("Consignment failed", async (session) => {
   const approveTxId = approveResponse.transactionId.toString();
   console.log(`✅ ${operatorId} may now sell ${nftIds.join(", ")}: ${approveReceipt.status} (${approveTxId})`);
 
-  // --- 7. Record the transfer to the owner in HCS: one event for a piece and its stones ---
+  // --- 7. Record the transfer to the owner in HCS ---
   const message = buildEvent(
     {
       event: "ISSUED_TO_OWNER",
@@ -132,9 +129,9 @@ export const done = runScript("Consignment failed", async (session) => {
       serials: [serial],
       actorId: operatorId,
       ref: transferTxId,
-      ...(plan.stoneId && { stoneId: plan.stoneId }),
+      itemId: plan.itemId,
     },
-    { to_id: merchantId.toString(), allowance_ref: approveTxId, ...plan.fields },
+    { to_id: merchantId.toString(), allowance_ref: approveTxId },
   );
   const hcsTxId = await submitEvent(client, process.env.HCS_TOPIC_ID, message, loadSubmitKey(process.env));
   console.log(`✅ ISSUED_TO_OWNER recorded: ${hcsTxId}`);

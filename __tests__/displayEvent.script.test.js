@@ -15,13 +15,17 @@ const operatorKey = PrivateKey.generateECDSA();
 const submitKey = PrivateKey.generateECDSA();
 const calls = {};
 
-const mint = (tokenId, serial, stoneId, extra = {}) => ({
-  event: "MINT", token_id: tokenId, serials: [String(serial)], stone_id: stoneId, ...extra,
+// MINT events name the item by umina_id or achala_id (umina-achala/umina-achala-web#144)
+const mint = (tokenId, serial, itemId) => ({
+  event: "MINT",
+  token_id: tokenId,
+  serials: [String(serial)],
+  [itemId.startsWith("ACHALA-") ? "achala_id" : "umina_id"]: itemId,
 });
 const provenanceEvents = [
   mint(UMINA, 7, "UMINA-2026-AG-01"),
   mint(UMINA, 8, "UMINA-2026-AU-01"),
-  mint(ACHALA, 1, "ACHALA-2026-PE-02", { from_stone_ids: ["UMINA-2026-AU-01"] }),
+  mint(ACHALA, 1, "ACHALA-2026-PE-02"),
 ];
 const listed = (ts, serial, price, tokenId = UMINA) => ({
   ts, event: { event: "LISTED", token_id: tokenId, serials: [String(serial)], price, currency: "HBAR" },
@@ -142,7 +146,7 @@ describe("displayEvent.js", () => {
   });
 
   describe("listed", () => {
-    test("records LISTED on the display topic, with the stone_id from the MINT", async () => {
+    test("records LISTED on the display topic, with the umina_id from the MINT", async () => {
       mockDependencies();
       await run("listed", "7", "--price", "50.50");
 
@@ -152,7 +156,7 @@ describe("displayEvent.js", () => {
       expect(calls.hcs.message).toEqual({
         event: "LISTED",
         schema_version: 1,
-        stone_id: "UMINA-2026-AG-01",
+        umina_id: "UMINA-2026-AG-01",
         token_id: UMINA,
         serials: ["7"],
         actor_id: TREASURY,
@@ -166,7 +170,7 @@ describe("displayEvent.js", () => {
     test("lists an Achala as one item", async () => {
       mockDependencies();
       await run("listed", "1", "--price", "120", "--token", "achala");
-      expect(calls.hcs.message).toMatchObject({ event: "LISTED", stone_id: "ACHALA-2026-PE-02", token_id: ACHALA, serials: ["1"] });
+      expect(calls.hcs.message).toMatchObject({ event: "LISTED", achala_id: "ACHALA-2026-PE-02", token_id: ACHALA, serials: ["1"] });
     });
 
     test("a new price is a new LISTED", async () => {
@@ -200,12 +204,11 @@ describe("displayEvent.js", () => {
       expect(calls.hcs.message).toMatchObject({ event: "LISTED", price: "50" });
     });
 
-    test("refuses a stone mounted in an Achala", async () => {
+    test("lists any Umiña the Treasury holds: no stone is mounted in another NFT", async () => {
       mockDependencies();
       await run("listed", "8", "--price", "10");
-      expect(process.exitCode).toBe(1);
-      expect(calls.hcs).toBeNull();
-      expect(errors()).toMatch(/UMINA-2026-AU-01 .* is mounted in Achala ACHALA-2026-PE-02/);
+      expect(process.exitCode).toBeUndefined();
+      expect(calls.hcs.message).toMatchObject({ event: "LISTED", umina_id: "UMINA-2026-AU-01", serials: ["8"] });
     });
 
     test("refuses an item the Treasury does not hold, or a burned one", async () => {
@@ -236,7 +239,7 @@ describe("displayEvent.js", () => {
       mockDependencies({ display: [listed("5.0", 7, "50")] });
       await run("unlisted", "7", "--reason", "Photo retake");
       expect(calls.hcs.topicId).toBe(DISPLAY);
-      expect(calls.hcs.message).toMatchObject({ event: "UNLISTED", stone_id: "UMINA-2026-AG-01", serials: ["7"], reason: "Photo retake" });
+      expect(calls.hcs.message).toMatchObject({ event: "UNLISTED", umina_id: "UMINA-2026-AG-01", serials: ["7"], reason: "Photo retake" });
       expect(calls.hcs.message.price).toBeUndefined();
     });
 
@@ -274,13 +277,6 @@ describe("displayEvent.js", () => {
       expect(process.exitCode).toBe(1);
       expect(errors()).toMatch(/is not on the mirror node/);
     });
-
-    test("can unlist a stone listed before it was mounted", async () => {
-      mockDependencies({ display: [listed("5.0", 8, "10")] });
-      await run("unlisted", "8");
-      expect(process.exitCode).toBeUndefined();
-      expect(calls.hcs.message).toMatchObject({ event: "UNLISTED", serials: ["8"] });
-    });
   });
 
   describe("status", () => {
@@ -291,11 +287,11 @@ describe("displayEvent.js", () => {
       expect(calls.hcs).toBeNull();
       expect(calls.forTestnet).not.toHaveBeenCalled();
       expect(console.table).toHaveBeenCalledWith([
-        { token: "Umiña", serial: 7, stone_id: "UMINA-2026-AG-01", state: "listed, 50 HBAR" },
-        { token: "Umiña", serial: 8, stone_id: "UMINA-2026-AU-01", state: "in Achala ACHALA-2026-PE-02 (still listed, 10 HBAR: unlist it)" },
-        { token: "Achala", serial: 1, stone_id: "ACHALA-2026-PE-02", state: "listed, 120 HBAR" },
+        { token: "Umiña", serial: 7, item_id: "UMINA-2026-AG-01", state: "listed, 50 HBAR" },
+        { token: "Umiña", serial: 8, item_id: "UMINA-2026-AU-01", state: "listed, 10 HBAR" },
+        { token: "Achala", serial: 1, item_id: "ACHALA-2026-PE-02", state: "listed, 120 HBAR" },
       ]);
-      expect(console.log).toHaveBeenCalledWith("2 of 3 items held by the Treasury 0.0.1001 are listed.");
+      expect(console.log).toHaveBeenCalledWith("3 of 3 items held by the Treasury 0.0.1001 are listed.");
     });
 
     test("needs no operator key", async () => {
@@ -304,7 +300,7 @@ describe("displayEvent.js", () => {
       await run("status", "--token", "achala");
       expect(process.exitCode).toBeUndefined();
       expect(console.table).toHaveBeenCalledWith([
-        { token: "Achala", serial: 1, stone_id: "ACHALA-2026-PE-02", state: "not listed" },
+        { token: "Achala", serial: 1, item_id: "ACHALA-2026-PE-02", state: "not listed" },
       ]);
     });
   });

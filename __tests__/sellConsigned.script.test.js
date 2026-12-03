@@ -42,7 +42,14 @@ function mockTransaction(name, { executeError, receiptError, txId } = {}) {
   });
 }
 
-function mockDependencies({ holder = "0.0.4004", saleError, hcsReceiptError, topicEvents = [], nfts = {} } = {}) {
+// The provenance topic: the MINT of Umiña serial 7 and of Achala serial 1
+// (umina-achala/umina-achala-web#144)
+const MINTS = [
+  { event: "MINT", umina_id: "UMINA-2026-CH-07", token_id: "0.0.2002", serials: ["7"] },
+  { event: "MINT", achala_id: "ACHALA-2026-RI-01", token_id: "0.0.8008", serials: ["1"] },
+];
+
+function mockDependencies({ holder = "0.0.4004", saleError, hcsReceiptError, topicEvents = MINTS, nfts = {} } = {}) {
   // The provenance topic and who holds each NFT (the merchant unless a test says)
   calls.mirror = mockMirror(topicEvents, { holder, nfts });
   calls.steps = [];
@@ -140,6 +147,7 @@ describe("sellConsigned.js", () => {
     expect(hcsMessage()).toEqual({
       event: "SALE",
       schema_version: 1,
+      umina_id: "UMINA-2026-CH-07",
       token_id: "0.0.2002",
       serials: ["7"],
       actor_id: "0.0.1001",
@@ -254,70 +262,44 @@ describe("sellConsigned.js", () => {
     expect(calls.steps).toEqual([]);
   });
 
-  // --- Mounted stones and an Achala with its stones (umina-achala-chain#24, #28) ---
-  const achalaTopic = [
-    { event: "MINT", stone_id: "UMINA-2026-CH-03", token_id: "0.0.2002", serials: ["3"] },
-    { event: "MINT", stone_id: "UMINA-2026-AU-01", token_id: "0.0.2002", serials: ["4"] },
-    {
-      event: "MINT",
-      stone_id: "ACHALA-2026-RI-01",
-      token_id: "0.0.8008",
-      serials: ["1"],
-      from_stone_ids: ["UMINA-2026-CH-03", "UMINA-2026-AU-01"],
-    },
-  ];
+  // --- An Achala: one NFT (umina-achala/umina-achala-web#144) ---
 
-  test("refuses to sell a stone of an Achala on its own, also on --dry-run", async () => {
-    process.env.ACHALA_TOKEN_ID = "0.0.8008";
-    mockDependencies({ topicEvents: achalaTopic });
-    await runScript("3", "100", "--dry-run");
+  test("refuses a serial with no MINT on the provenance topic, also on --dry-run", async () => {
+    mockDependencies({ topicEvents: [] });
+    await runScript("7", "100", "--dry-run");
 
-    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("UMINA-2026-CH-03 (0.0.2002/3) is mounted in Achala ACHALA-2026-RI-01"));
+    expect(console.error).toHaveBeenCalledWith("   - Umiña 0.0.2002/7 has no MINT event on the provenance topic");
     expect(calls.steps).toEqual([]);
     expect(process.exitCode).toBe(1);
   });
 
-  test("--token achala sells the piece with its stones in one transfer, 70 / 30, one SALE", async () => {
+  test("--token achala sells the one Achala NFT, 70 / 30 after one royalty, one SALE by achala_id", async () => {
     process.env.ACHALA_TOKEN_ID = "0.0.8008";
-    mockDependencies({ topicEvents: achalaTopic });
+    delete process.env.UMINA_TOKEN_ID;
+    mockDependencies();
     await runScript("1", "100", "--token", "achala");
 
     expect(calls.steps.map((s) => s.name)).toEqual(["sale", "hcs"]);
     expect(callsTo(step("sale"), "addApprovedNftTransfer").map((a) => a.map(String))).toEqual([
       ["0.0.8008/1", "0.0.4004", "0.0.6006"],
-      ["0.0.2002/3", "0.0.4004", "0.0.6006"],
-      ["0.0.2002/4", "0.0.4004", "0.0.6006"],
     ]);
-    // One payment for the piece, sized for two royalties (Achala and Umiña
-    // tokens, #28): 77.78 / 22.22, then 70 / 30 after HTS takes 2 × 5%
+    // One NFT, one royalty: the same legs as an Umiña, 73.68 / 26.32
     expect(hbarMoves(step("sale"))).toEqual([
       ["0.0.6006", "-10000000000"],
-      ["0.0.4004", "7777777778"],
-      ["0.0.1001", "2222222222"],
+      ["0.0.4004", "7368421053"],
+      ["0.0.1001", "2631578947"],
     ]);
     expect(callsTo(step("sale"), "setTransactionMemo")).toEqual([["Achala sale 0.0.8008/1"]]);
-    expect(hcsMessage()).toMatchObject({
+    const message = hcsMessage();
+    expect(message).toMatchObject({
       event: "SALE",
-      stone_id: "ACHALA-2026-RI-01",
+      achala_id: "ACHALA-2026-RI-01",
       token_id: "0.0.8008",
       serials: ["1"],
       seller_id: "0.0.4004",
       buyer_id: "0.0.6006",
-      from_stone_ids: ["UMINA-2026-CH-03", "UMINA-2026-AU-01"],
-      umina_token_id: "0.0.2002",
-      umina_serials: ["3", "4"],
     });
+    for (const old of ["stone_id", "from_stone_ids", "umina_token_id", "umina_serials"]) expect(message).not.toHaveProperty(old);
     expect(process.exitCode).toBeUndefined();
-  });
-
-  test("--token achala sells nothing when the merchant no longer holds one of its stones", async () => {
-    process.env.ACHALA_TOKEN_ID = "0.0.8008";
-    mockDependencies({ topicEvents: achalaTopic, nfts: { "0.0.2002/3": { account_id: "0.0.1001", deleted: false } } });
-    await runScript("1", "100", "--token", "achala");
-
-    expect(console.error).toHaveBeenCalledWith(
-      "   - 0.0.2002/3 is held by 0.0.1001, not the merchant 0.0.4004. Remove the listing.",
-    );
-    expect(calls.steps).toEqual([]);
   });
 });

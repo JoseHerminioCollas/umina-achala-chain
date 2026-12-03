@@ -1,24 +1,23 @@
 /**
  * @file endConsignment.js
  * @description Ends the consignment of an Umiña NFT serial, or with --token
- * achala of an Achala with every Umiña stone in it, on Hedera (NETWORK,
- * required) (umina-achala-chain#18, #28): the merchant revokes UA's allowance
- * on the NFT(s), and, unless --keep is given, sends them back to the Treasury
- * in one transfer. A return is recorded in HCS as one TRANSFER with reason
+ * achala of an Achala (one NFT, umina-achala/umina-achala-web#144), on Hedera
+ * (NETWORK, required) (umina-achala-chain#18, #28): the merchant revokes UA's
+ * allowance on the NFT, and, unless --keep is given, sends it back to the
+ * Treasury. A return is recorded in HCS as TRANSFER with reason
  * "consignment_ended" (#10).
  *
  * Run from the command line, with NETWORK set (testnet or mainnet; it has no
  * default and the script refuses to run without it, see src/network.js):
  * NETWORK=testnet node src/consignment/endConsignment.js <serial> [--token umina|achala] [--keep] [--dry-run]
  *
- * --keep only revokes the allowance: the merchant keeps the NFT(s) and UA can
- * no longer sell them. Ownership does not change, so no event is recorded;
+ * --keep only revokes the allowance: the merchant keeps the NFT and UA can
+ * no longer sell it. Ownership does not change, so no event is recorded;
  * the listing itself is a display topic matter (LISTED / UNLISTED, #10).
  *
- * An Umiña mounted in an Achala that still exists is refused: its
- * consignment ends only with its Achala's (#24). The merchant must still hold
- * every NFT. The provenance topic and the holders (mirror node) are read
- * first, also on --dry-run.
+ * The serial must have a MINT event and no BURN on the provenance topic, and
+ * the merchant must still hold it (mirror node); both are read first, also
+ * on --dry-run.
  *
  * The return carries no payment, so no royalty applies; a fallback fee would
  * be charged to the receiver, the Treasury, which as fee collector is
@@ -54,14 +53,14 @@ const REQUIRED = ["OPERATOR_ID", "OPERATOR_KEY", "TREASURY_ID", "HCS_TOPIC_ID", 
 let returnTxId;
 let nfts;
 
-const USAGE = `End a consignment: the merchant revokes UA's allowance and returns the NFT(s)
-to the Treasury, recorded as TRANSFER. An Achala ends with its stones.
+const USAGE = `End a consignment: the merchant revokes UA's allowance and returns the NFT
+to the Treasury, recorded as TRANSFER.
 
 Usage: NETWORK=testnet node src/consignment/endConsignment.js <serial> [--token umina|achala] [--keep] [--dry-run]
 
   <serial>               the NFT serial in the class's token
-  --token umina|achala   the token class (default umina); an Achala moves with its stones
-  --keep                 only revoke the allowance; the merchant keeps the NFT(s)`;
+  --token umina|achala   the token class (default umina)
+  --keep                 only revoke the allowance; the merchant keeps the NFT`;
 
 // Exported so tests can wait for the run to finish
 export const done = runScript("Ending the consignment failed", async (session) => {
@@ -80,7 +79,7 @@ export const done = runScript("Ending the consignment failed", async (session) =
   const tokenId = TokenId.fromString(process.env[TOKEN_CLASSES[tokenClass].envVar]);
   const merchantKey = parseEcdsaKey(process.env.MERCHANT_KEY);
 
-  // --- 2. What moves, from the provenance topic (#24, #28), and the merchant still holds it ---
+  // --- 2. What moves, from the provenance topic, and the merchant still holds it ---
   const { events, problem } = await readProvenance(process.env);
   if (problem) return fail([problem]);
   const plan = consignmentNfts(events, process.env, serial, tokenClass);
@@ -130,7 +129,7 @@ export const done = runScript("Ending the consignment failed", async (session) =
   returnTxId = returnResponse.transactionId.toString();
   console.log(`✅ ${nfts} returned to ${treasuryId}: ${returnReceipt.status} (${returnTxId})`);
 
-  // --- 6. Record the return in HCS: one event for a piece and its stones ---
+  // --- 6. Record the return in HCS ---
   const message = buildEvent(
     {
       event: "TRANSFER",
@@ -138,13 +137,12 @@ export const done = runScript("Ending the consignment failed", async (session) =
       serials: [serial],
       actorId: operatorId,
       ref: returnTxId,
-      ...(plan.stoneId && { stoneId: plan.stoneId }),
+      itemId: plan.itemId,
     },
     {
       from_id: merchantId.toString(),
       to_id: treasuryId.toString(),
       reason: "consignment_ended",
-      ...plan.fields,
     },
   );
   const hcsTxId = await submitEvent(client, process.env.HCS_TOPIC_ID, message, loadSubmitKey(process.env));

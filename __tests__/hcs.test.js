@@ -2,6 +2,8 @@ import { jest } from "@jest/globals";
 import { PrivateKey } from "@hashgraph/sdk";
 import {
   buildEvent,
+  idFieldOf,
+  itemIdOfEvent,
   loadSubmitKey,
   MAX_MESSAGE_BYTES,
   SCHEMA_VERSION,
@@ -12,7 +14,7 @@ import { actualSdk } from "../testHelpers/actualSdk.js";
 
 const envelope = {
   event: "MINT",
-  stoneId: "UMINA-2026-CH-03",
+  itemId: "UMINA-2026-CH-03",
   tokenId: "0.0.2002",
   serials: [7],
   actorId: "0.0.1001",
@@ -26,7 +28,7 @@ describe("buildEvent", () => {
     expect(message).toEqual({
       event: "MINT",
       schema_version: SCHEMA_VERSION,
-      stone_id: "UMINA-2026-CH-03",
+      umina_id: "UMINA-2026-CH-03",
       token_id: "0.0.2002",
       serials: ["7"],
       actor_id: "0.0.1001",
@@ -37,10 +39,28 @@ describe("buildEvent", () => {
     expect(Object.keys(message).slice(0, 2)).toEqual(["event", "schema_version"]);
   });
 
-  test("leaves out stone_id and ref when they are not given", () => {
-    const { stoneId, ref, ...rest } = envelope;
-    const message = buildEvent(rest);
+  test("names an Achala by achala_id, and refuses an ID of neither class (umina-achala/umina-achala-web#144)", () => {
+    const message = buildEvent({ ...envelope, itemId: "ACHALA-2026-RI-01" });
+    expect(message.achala_id).toBe("ACHALA-2026-RI-01");
+    expect(message).not.toHaveProperty("umina_id");
     expect(message).not.toHaveProperty("stone_id");
+    expect(() => buildEvent({ ...envelope, itemId: "RING-1" })).toThrow(
+      'item ID "RING-1" is neither an Umiña (UMINA-…) nor an Achala (ACHALA-…)',
+    );
+  });
+
+  test("idFieldOf and itemIdOfEvent: the field by prefix, the ID from either field", () => {
+    expect(idFieldOf("UMINA-2026-CH-03")).toBe("umina_id");
+    expect(idFieldOf("ACHALA-2026-RI-01")).toBe("achala_id");
+    expect(itemIdOfEvent({ umina_id: "UMINA-2026-CH-03" })).toBe("UMINA-2026-CH-03");
+    expect(itemIdOfEvent({ achala_id: "ACHALA-2026-RI-01" })).toBe("ACHALA-2026-RI-01");
+    expect(itemIdOfEvent({ stone_id: "UMINA-2026-CH-03" })).toBeUndefined();
+  });
+
+  test("leaves out the item ID and ref when they are not given", () => {
+    const { itemId, ref, ...rest } = envelope;
+    const message = buildEvent(rest);
+    expect(message).not.toHaveProperty("umina_id");
     expect(message).not.toHaveProperty("ref");
   });
 

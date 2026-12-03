@@ -11,12 +11,12 @@
  *
  * NETWORK=testnet node src/record/recordEvent.js sale <serial> --seller <id> --buyer <id>
  *   --nft-tx <tx-id> --payment <on_chain|off_chain> [--payment-tx <tx-id>]
- *   [--sold-for <amount> [--currency <code>]] [--stone-id <id>]
+ *   [--sold-for <amount> [--currency <code>]] [--item-id <id>]
  *   [--token umina|achala] [--dry-run]
  *
  * NETWORK=testnet node src/record/recordEvent.js delivered <serial> --buyer <id>
  *   [--method in_person] [--delivered-at <date-time>] [--proof <file>]
- *   [--stone-id <id>] [--token umina|achala] [--dry-run]
+ *   [--item-id <id>] [--token umina|achala] [--dry-run]
  *
  * sale: --nft-tx is the transaction that moved the NFT; it must show this
  * serial going from the seller to the buyer. With on_chain, the buyer's HBAR
@@ -32,13 +32,10 @@
  * (proof "signed"); without it, the event is recorded with proof "none". A
  * DELIVERED already recorded for the same sale is refused.
  *
- * --token achala records the event for an Achala (a piece of jewelry,
- * umina-achala-chain#26), with ACHALA_TOKEN_ID. Its sale moves the Achala and
- * every Umiña stone in it (from_stone_ids in its MINT event), so the SALE
- * checks that --nft-tx moved all of them from the seller to the buyer, and
- * adds from_stone_ids, umina_token_id and umina_serials. A DELIVERED is one
- * event on the Achala; the stones get no events of their own. Its stone_id
- * comes from the Achala's MINT unless --stone-id is given.
+ * --token achala records the event for an Achala (a piece of jewelry), with
+ * ACHALA_TOKEN_ID: one NFT that carries its stones
+ * (umina-achala/umina-achala-web#144). The item ID (umina_id or achala_id)
+ * comes from the serial's MINT event; --item-id, when given, must match it.
  *
  * Every run reads the topic and the ledger from the mirror node. --dry-run
  * does all the checks, prints the event and sends nothing.
@@ -58,32 +55,32 @@ import {
 } from "./lib.js";
 import { checkProof, deliveryProofMessage } from "./proof.js";
 import { accountKey, nftInfo, transactionRecord } from "../mirror.js";
-import { readProvenance } from "../provenance.js";
+import { itemOfSerial, readProvenance } from "../provenance.js";
 import { buildEvent, loadSubmitKey, submitEvent } from "../hcs.js";
-import { achalaSaleFields, achalaSalePlan, mintOfSerial } from "../mint/achala.js";
 import { TOKEN_CLASSES } from "../token/lib.js";
 import { fail, loadEnv, runScript } from "../script.js";
 
 loadEnv();
 
 
+/**
+ * The item ID of the serial, from its MINT event, checked against --item-id
+ * when given; or the problems.
+ */
+function itemOf(input, tokenId, events) {
+  const item = itemOfSerial(events, input.tokenClass, tokenId, input.serial);
+  if (item.problems.length) return item;
+  if (input.itemId && input.itemId !== item.itemId) {
+    return { problems: [`--item-id ${input.itemId} is not ${tokenId}/${input.serial}, ${item.itemId}`] };
+  }
+  return item;
+}
+
 /** Checks a sale against the topic and the ledger; returns the event or problems. */
 async function prepareSale(input, env, events) {
   const tokenId = env[TOKEN_CLASSES[input.tokenClass].envVar];
-  // An Achala's sale moves its stones too: find them from its MINT (#26)
-  let plan;
-  if (input.tokenClass === "achala") {
-    plan = achalaSalePlan(events, { uminaTokenId: env.UMINA_TOKEN_ID, achalaTokenId: tokenId, serial: input.serial });
-    if (plan.problems.length) return { problems: plan.problems };
-    if (input.stoneId && input.stoneId !== plan.achalaId) {
-      return { problems: [`--stone-id ${input.stoneId} is not this Achala, ${plan.achalaId}`] };
-    }
-  }
-  const alsoMoved = (plan?.stones ?? []).map((s) => ({
-    tokenId: env.UMINA_TOKEN_ID,
-    serial: s.serial,
-    stoneId: s.stone_id,
-  }));
+  const { problems: itemProblems, itemId } = itemOf(input, tokenId, events);
+  if (itemProblems.length) return { problems: itemProblems };
   const earlier = findSaleByRef(events, input.nftTx);
   if (earlier) {
     return {
@@ -92,20 +89,20 @@ async function prepareSale(input, env, events) {
   }
   const nftRecord = await transactionRecord(input.nftTx);
   const paymentRecord = input.paymentTx ? await transactionRecord(input.paymentTx) : null;
-  const problems = saleLedgerProblems(input, tokenId, nftRecord, paymentRecord, alsoMoved);
+  const problems = saleLedgerProblems(input, tokenId, nftRecord, paymentRecord);
   if (problems.length) return { problems };
   return {
     event: buildEvent(
       {
         event: "SALE",
-        stoneId: input.stoneId ?? plan?.achalaId,
+        itemId,
         tokenId,
         serials: [input.serial],
         actorId: env.OPERATOR_ID,
         occurredAt: consensusDate(nftRecord.consensus_timestamp),
         ref: input.nftTx,
       },
-      { ...saleFields(input), ...(plan && achalaSaleFields(plan.stones, env.UMINA_TOKEN_ID)) },
+      saleFields(input),
     ),
   };
 }
@@ -113,10 +110,8 @@ async function prepareSale(input, env, events) {
 /** Checks a delivery against the topic and the ledger; returns the event or problems. */
 async function prepareDelivery(input, env, events) {
   const tokenId = env[TOKEN_CLASSES[input.tokenClass].envVar];
-  // An Achala's stone_id comes from its MINT, unless given
-  const stoneId =
-    input.stoneId ??
-    (input.tokenClass === "achala" ? mintOfSerial(events, tokenId, input.serial)?.event.stone_id : undefined);
+  const { problems: itemProblems, itemId } = itemOf(input, tokenId, events);
+  if (itemProblems.length) return { problems: itemProblems };
   const nft = await nftInfo(tokenId, input.serial);
   if (!nft || nft.deleted) {
     return { problems: [`${tokenId} serial ${input.serial} does not exist`] };
@@ -167,7 +162,7 @@ async function prepareDelivery(input, env, events) {
     event: buildEvent(
       {
         event: "DELIVERED",
-        stoneId,
+        itemId,
         tokenId,
         serials: [input.serial],
         actorId: env.OPERATOR_ID,
@@ -185,11 +180,11 @@ checking it against the ledger. It never moves an NFT or HBAR.
 Usage:
   NETWORK=testnet node src/record/recordEvent.js sale <serial> --seller <id> --buyer <id>
     --nft-tx <tx-id> --payment <on_chain|off_chain> [--payment-tx <tx-id>]
-    [--sold-for <amount> [--currency <code>]] [--stone-id <id>]
+    [--sold-for <amount> [--currency <code>]] [--item-id <id>]
     [--token umina|achala] [--dry-run]
   NETWORK=testnet node src/record/recordEvent.js delivered <serial> --buyer <id>
     [--method in_person] [--delivered-at <date-time>] [--proof <file>]
-    [--stone-id <id>] [--token umina|achala] [--dry-run]`;
+    [--item-id <id>] [--token umina|achala] [--dry-run]`;
 
 runScript("Recording failed", async (session) => {
   // --- 1. Check the arguments and the environment ---

@@ -22,11 +22,11 @@
  *   Treasury.
  * - --hbar <amount>: the receiver pays that to the sender in the same
  *   transaction, and the royalty applies to it (5%, from the sender).
- * - --token achala: the Achala moves with every Umiña mounted in it (from its
- *   MINT), as in the sale scripts. An Umiña mounted in an Achala is refused.
+ * - --token achala: the serials are Achalas, each one NFT that carries its
+ *   stones (umina-achala/umina-achala-web#144).
  *
- * The sender pays the network fee. The topic and the holders (mirror node)
- * are read first, also on --dry-run. After the transfer it prints the custom
+ * The sender pays the network fee. The holders (mirror node) are read first,
+ * also on --dry-run. After the transfer it prints the custom
  * fees assessed and the recordEvent.js command that records it as a SALE.
  */
 
@@ -34,8 +34,7 @@ import { AccountId, Client, Hbar, NftId, TokenId, TransferTransaction } from "@h
 import { parseTransferArgs, recordCommand, testnetOnlyProblem, transferProblems } from "./lib.js";
 import { holderProblems, readHolders } from "../nfts.js";
 import { parseEcdsaKey } from "../keys.js";
-import { mountIds, readProvenance } from "../provenance.js";
-import { achalaSalePlan, mountedProblem } from "../mint/achala.js";
+import { TOKEN_CLASSES } from "../token/lib.js";
 import { fail, loadEnv, runScript } from "../script.js";
 
 const input = parseTransferArgs(process.argv.slice(2));
@@ -50,11 +49,10 @@ Usage: NETWORK=testnet node src/testnet/transferBetweenWallets.js <serial>[,<ser
          --from merchant|buyer [--to merchant|buyer] [--token umina|achala]
          [--hbar <amount>] [--dry-run]
 
-  <serial>               the NFT serial; several Umiña serials move together
+  <serial>               the NFT serial; several serials move together
   --from, --to           the wallets (MERCHANT_ID/KEY, BUYER_ID/KEY); --to
                          defaults to the other one
-  --token umina|achala   the token class (default umina); an Achala moves
-                         with its stones
+  --token umina|achala   the token class (default umina)
   --hbar <amount>        the receiver pays this to the sender in the same
                          transaction; without it the receiver pays the
                          fallback fee`;
@@ -68,7 +66,6 @@ runScript("Transfer failed", async () => {
   if (problems.length) return fail(problems);
 
   const { serials, tokenClass, tinybars } = input;
-  const isAchala = tokenClass === "achala";
   const wallet = (role) => ({
     role,
     id: AccountId.fromString(process.env[`${role.toUpperCase()}_ID`]),
@@ -77,25 +74,9 @@ runScript("Transfer failed", async () => {
   const from = wallet(input.from);
   const to = wallet(input.to);
 
-  // --- 1. The NFTs that move: an Achala with its stones; no mounted stone alone ---
-  const { events, problem } = await readProvenance(process.env);
-  if (problem) return fail([problem]);
-  const uminaTokenId = TokenId.fromString(process.env.UMINA_TOKEN_ID);
-  let nftIds;
-  let piece;
-  if (isAchala) {
-    const plan = achalaSalePlan(events, mountIds(process.env, serials[0]));
-    if (plan.problems.length) return fail(plan.problems);
-    piece = plan;
-    nftIds = [
-      new NftId(TokenId.fromString(process.env.ACHALA_TOKEN_ID), Number(serials[0])),
-      ...plan.stones.map((s) => new NftId(uminaTokenId, Number(s.serial))),
-    ];
-  } else {
-    const mounted = serials.map((s) => mountedProblem(events, mountIds(process.env, s))).filter(Boolean);
-    if (mounted.length) return fail(mounted);
-    nftIds = serials.map((s) => new NftId(uminaTokenId, Number(s)));
-  }
+  // --- 1. The NFTs that move: one per serial, in the class's token ---
+  const tokenId = TokenId.fromString(process.env[TOKEN_CLASSES[tokenClass].envVar]);
+  const nftIds = serials.map((s) => new NftId(tokenId, Number(s)));
 
   // --- 2. The sender holds every NFT (mirror node) ---
   const held = holderProblems(nftIds, await readHolders(nftIds), from.id.toString(), {
@@ -106,7 +87,6 @@ runScript("Transfer failed", async () => {
 
   console.table({
     nfts: nftIds.join(", "),
-    ...(piece && { piece: piece.achalaId, stones: piece.stones.map((s) => s.stone_id).join(", ") }),
     from: `${from.role} ${from.id}`,
     to: `${to.role} ${to.id}`,
     hbar: tinybars ? `${tinybarsText(tinybars)} from the ${to.role} to the ${from.role}` : "none (paid elsewhere)",
@@ -149,7 +129,7 @@ runScript("Transfer failed", async () => {
       console.log(`   Custom fee: ${what} to ${fee.feeCollectorAccountId}, paid by ${fee.payerAccountIds.join(", ")}`);
     }
     if (serials.length > 1) {
-      console.log("Several stones moved in one transaction: recordEvent.js records one NFT per SALE, so this one is not recorded.");
+      console.log("Several NFTs moved in one transaction: recordEvent.js records one NFT per SALE, so this one is not recorded.");
     } else {
       console.log("Record it as a SALE (check the price and payment first):");
       const hbar = tinybars ? input.hbar : null;

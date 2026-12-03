@@ -59,9 +59,10 @@ export async function associateToken(client, accountId, accountKey, tokenId) {
 }
 
 /**
- * The token ID variables a script needs for a class (association, consignment): an Achala
- * also needs UMINA_TOKEN_ID, since its stones move with it (#28).
+ * The token ID variable a script needs for a class (association, consignment):
+ * UMINA_TOKEN_ID or ACHALA_TOKEN_ID. An Achala is one NFT that carries its
+ * stones (umina-achala/umina-achala-web#144), so it needs only its own token.
  */
 export function tokenVars(tokenClass = "umina") {
-  return tokenClass === "achala" ? ["UMINA_TOKEN_ID", "ACHALA_TOKEN_ID"] : ["UMINA_TOKEN_ID"];
+  return tokenClass === "achala" ? ["ACHALA_TOKEN_ID"] : ["UMINA_TOKEN_ID"];
 }

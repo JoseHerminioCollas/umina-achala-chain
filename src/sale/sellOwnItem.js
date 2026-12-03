@@ -11,16 +11,12 @@
  * default and the script refuses to run without it, see src/network.js):
  * NETWORK=testnet node src/sale/sellOwnItem.js <serial> <price-hbar> [--token umina|achala] [--dry-run]
  *
- * An Umiña (a stone, the default) is refused while it is mounted in an
- * Achala that still exists: it moves only with its Achala (#24).
- *
- * With --token achala the serial is an Achala (a piece of jewelry), and the
- * same transfer also moves every Umiña mounted in it, so a piece with N
- * stones moves N+1 NFTs (#16, #26). Its stones come from the Achala's MINT
- * event (from_stone_ids) and each stone's serial from its own MINT. One
- * transfer moves at most 10 NFTs (MAX_NFT_TRANSFERS in mint/achala.js). The
- * SALE names the Achala and adds its stones and their Umiña serials. The
- * buyer must have associated both tokens (associateToken.js --token).
+ * The serial is an Umiña (a stone, the default) or, with --token achala, an
+ * Achala (a piece of jewelry). Either is one NFT: an Achala carries its
+ * stones in its metadata (umina-achala/umina-achala-web#144). It must have a
+ * MINT event and no BURN on the provenance topic, which gives its item ID
+ * for SALE and UNLISTED. The buyer must have associated its token
+ * (associateToken.js, --token achala for an Achala).
  *
  * UA (the operator) pays the fees and receives the price. The buyer signs
  * because HBAR leaves their account; on testnet BUYER_KEY simulates that. The
@@ -49,12 +45,10 @@ import { fail, loadEnv, runScript } from "../script.js";
 
 const input = parseSaleArgs(process.argv.slice(2));
 const { serial, price, tokenClass, dryRun } = input;
-const isAchala = tokenClass === "achala";
 loadEnv();
 
-
 const USAGE = `Sell an item UA holds itself, from the Treasury, in one transfer: the buyer
-pays UA and the NFT goes to the buyer (an Achala with its stones). Recorded
+pays UA and the NFT goes to the buyer. Recorded
 as SALE, and UNLISTED (sold) on the display topic.
 
 Usage: NETWORK=testnet node src/sale/sellOwnItem.js <serial> <price-hbar> [--token umina|achala] [--dry-run]
@@ -81,22 +75,22 @@ runScript("Sale failed", async (session) => {
   const priceHbar = Hbar.fromString(price);
 
   // --- 2. Check the item against the provenance topic, and the Treasury
-  // still holds every NFT that moves (sale/lib.js planSale) ---
+  // still holds it (sale/lib.js planSale) ---
   const { events, problem } = await readProvenance(process.env);
   if (problem) return fail([problem]);
   const plan = await planSale(process.env, events, { tokenClass, serial });
   if (plan.problems.length) return fail(plan.problems);
-  const { nftId, nftIds } = plan;
+  const { nftId } = plan;
 
   // --- 3. Check the listing on the site (warnings) and that the buyer can
-  // receive the NFT(s) and pay (problems) ---
+  // receive the NFT and pay (problems) ---
   const checks = await saleChecks(process.env, plan, { buyerId, price: priceHbar });
   checks.warnings.forEach((w) => console.warn(`⚠️  ${w}`));
   if (checks.problems.length) return fail(checks.problems);
 
   console.table({
     nft: nftId.toString(),
-    ...(isAchala && { piece: plan.achalaId, stones: plan.stones.map((s) => s.stone_id).join(", ") }),
+    item: plan.itemId,
     from: treasuryId.toString(),
     to: buyerId.toString(),
     price: priceHbar.toString(),
@@ -118,7 +112,7 @@ runScript("Sale failed", async (session) => {
   const saleResponse = await saleTx.execute(client);
   const saleReceipt = await saleResponse.getReceipt(client);
   const saleTxId = saleResponse.transactionId.toString();
-  console.log(`✅ Sold ${nftIds.join(", ")} to ${buyerId}: ${saleReceipt.status} (${saleTxId})`);
+  console.log(`✅ Sold ${plan.itemId} (${nftId}) to ${buyerId}: ${saleReceipt.status} (${saleTxId})`);
 
   // --- 6. Record the sale: SALE on the provenance topic, UNLISTED (reason
   // "sold") on the display topic, as a sale on the site does (sale/lib.js

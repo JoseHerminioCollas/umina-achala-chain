@@ -1,31 +1,31 @@
 /**
  * @file sellConsigned.js
  * @description Sells a consigned Umiña NFT, or with --token achala a
- * consigned Achala with every Umiña stone in it, on Hedera (NETWORK,
- * required) in one atomic transfer: the buyer pays the price in HBAR to the
- * merchant and UA, and UA moves the NFT(s) from the merchant to the buyer
- * using the merchant's allowance (see consignToMerchant.js). The sale is then
- * notarized in HCS as one SALE (umina-achala-chain#18, #28).
+ * consigned Achala (one NFT, umina-achala/umina-achala-web#144), on Hedera
+ * (NETWORK, required) in one atomic transfer: the buyer pays the price in
+ * HBAR to the merchant and UA, and UA moves the NFT from the merchant to the
+ * buyer using the merchant's allowance (see consignToMerchant.js). The sale
+ * is then notarized in HCS as SALE (umina-achala-chain#18, #28).
  *
  * The merchant ends with 70% and UA with 30%, the royalty included
  * (umina-achala-chain#30): HTS takes the 5% royalty from the merchant's leg,
  * once per token among the NFTs that move, and pays it to the Treasury
- * (testnet, #22, #28). So the merchant's leg is 70% / 0.95 for an Umiña
- * (73.68 on 100) and 70% / 0.90 for an Achala with its stones (77.78), and
- * UA's the rest. See consignmentSplit and royaltyCount in lib.js.
+ * (testnet, #22, #28). One NFT moves, so the merchant's leg is 70% / 0.95
+ * (73.68 on 100) and UA's the rest. See consignmentSplit and royaltyCount in
+ * lib.js.
  *
  * Run from the command line, with NETWORK set (testnet or mainnet; it has no
  * default and the script refuses to run without it, see src/network.js):
  * NETWORK=testnet node src/consignment/sellConsigned.js <serial> <price-hbar> [--token umina|achala] [--dry-run]
  *
- * An Umiña mounted in an Achala that still exists is refused: it is sold
- * only with its Achala (#24). The provenance topic and the holders (mirror
- * node) are read first, also on --dry-run.
+ * The serial must have a MINT event and no BURN on the provenance topic, and
+ * the merchant must still hold it (mirror node); both are read first, also
+ * on --dry-run.
  *
  * UA (the operator) pays the fees and is the allowance spender, so the
  * merchant does not sign. The buyer signs because HBAR leaves their account;
  * on testnet BUYER_KEY simulates that. The buyer must have associated the
- * token(s): associateToken.js buyer [--token achala].
+ * token: associateToken.js buyer [--token achala].
  */
 
 import { AccountId, Hbar, TokenId, TransactionId, TransferTransaction } from "@hashgraph/sdk";
@@ -48,16 +48,15 @@ const REQUIRED = ["OPERATOR_ID", "OPERATOR_KEY", "HCS_TOPIC_ID", "MERCHANT_ID", 
 
 const tinybars = (n) => Hbar.fromTinybars(n.toString());
 
-const USAGE = `Sell a consigned Umiña, or a consigned Achala with its stones, in one
-transfer: the buyer pays, the merchant ends with 70% and UA with 30% after
-the royalty, and the NFT(s) go to the buyer. Recorded as SALE. A stone
-mounted in an Achala is refused on its own.
+const USAGE = `Sell a consigned Umiña or Achala in one transfer: the buyer pays, the
+merchant ends with 70% and UA with 30% after the royalty, and the NFT goes to
+the buyer. Recorded as SALE.
 
 Usage: NETWORK=testnet node src/consignment/sellConsigned.js <serial> <price-hbar> [--token umina|achala] [--dry-run]
 
   <serial>               the NFT serial in the class's token, held by the merchant
   <price-hbar>           the price in HBAR
-  --token umina|achala   the token class (default umina); an Achala moves with its stones`;
+  --token umina|achala   the token class (default umina)`;
 
 // Exported so tests can wait for the run to finish
 export const done = runScript("Sale failed", async (session) => {
@@ -78,7 +77,7 @@ export const done = runScript("Sale failed", async (session) => {
   const tokenId = TokenId.fromString(process.env[envVar]);
   const buyerKey = parseEcdsaKey(process.env.BUYER_KEY);
 
-  // --- 2. What moves, from the provenance topic (#24, #28), and the merchant still holds it ---
+  // --- 2. What moves, from the provenance topic, and the merchant still holds it ---
   // A sale on another marketplace would have moved it; fail early with a
   // clear message instead of a network error.
   const { events, problem } = await readProvenance(process.env);
@@ -136,8 +135,7 @@ export const done = runScript("Sale failed", async (session) => {
   // to notarize it by hand. submitEvent waits for the receipt, so a message
   // rejected at consensus lands here too. SALE fields follow the event
   // catalog in umina-achala-chain#10; the split is kept in tinybars, as the
-  // legs paid (the merchant's before HTS takes the royalty from it, #30). An
-  // Achala's SALE names its stones and their Umiña serials, as in #26.
+  // legs paid (the merchant's before HTS takes the royalty from it, #30).
   let hcsTxId;
   try {
     const message = buildEvent(
@@ -147,7 +145,7 @@ export const done = runScript("Sale failed", async (session) => {
         serials: [serial],
         actorId: uaId,
         ref: saleTxId,
-        ...(plan.stoneId && { stoneId: plan.stoneId }),
+        itemId: plan.itemId,
       },
       {
         seller_id: merchantId.toString(),
@@ -158,7 +156,6 @@ export const done = runScript("Sale failed", async (session) => {
         price_tinybars: priceTinybars.toString(),
         merchant_tinybars: split.merchant.toString(),
         ua_tinybars: split.ua.toString(),
-        ...plan.fields,
       },
     );
     hcsTxId = await submitEvent(client, process.env.HCS_TOPIC_ID, message, loadSubmitKey(process.env));

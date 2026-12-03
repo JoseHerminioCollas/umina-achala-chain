@@ -74,9 +74,8 @@ export const done = runScript("Unexpected error during minting workflow", async 
   if (prepared.generatedFile) console.log(`✅ Metadata file generated from ${formFile}: ${prepared.generatedFile}`);
   if (prepared.problems.length) return fail(prepared.problems);
   // The item's ID, and its field in the events: umina_id or achala_id (#144)
-  const stoneId = itemIdOf(metadata.properties);
-  const { idField } = TOKEN_CLASSES[tokenClass];
-  console.log(`✅ ${imagesOnly ? "Metadata" : "Environment and metadata"} for ${stoneId} are valid.`);
+  const itemId = itemIdOf(metadata.properties);
+  console.log(`✅ ${imagesOnly ? "Metadata" : "Environment and metadata"} for ${itemId} are valid.`);
 
   const describeVersion = (v) => `${v.file} (${v.mime}, ${v.width}×${v.height})`;
   if (dryRun) {
@@ -106,15 +105,15 @@ export const done = runScript("Unexpected error during minting workflow", async 
   // --- 2. Check the HCS topic: it exists, the item is not minted yet, and the class's checks ---
   const { events, problem } = await readProvenance(process.env);
   if (problem) return fail([problem]);
-  const earlier = findMint(events, stoneId);
+  const earlier = findMint(events, itemId);
   if (earlier && !force) {
     console.error(
-      `❌ ${stoneId} is already minted (MINT event #${earlier.sequence_number}, serials ${earlier.event.serials}). Use --force to mint it again.`,
+      `❌ ${itemId} is already minted (MINT event #${earlier.sequence_number}, serials ${earlier.event.serials}). Use --force to mint it again.`,
     );
     process.exitCode = 1;
     return;
   }
-  if (earlier) console.log(`⚠️  ${stoneId} is already minted; minting again (--force).`);
+  if (earlier) console.log(`⚠️  ${itemId} is already minted; minting again (--force).`);
   const ledger = await steps.checkLedger(metadata, events, process.env, tokenId);
   if (ledger.error) {
     console.error(`❌ ${ledger.error}`);
@@ -133,15 +132,15 @@ export const done = runScript("Unexpected error during minting workflow", async 
   const client = session.connect();
   try {
     const compliance = buildEvent(
-      { event: "COMPLIANCE", stoneId, idField, tokenId, serials: [], actorId: operatorId },
+      { event: "COMPLIANCE", itemId, tokenId, serials: [], actorId: operatorId },
       steps.complianceFields(metadata.properties),
     );
     const complianceTxId = await submitEvent(client, topicId, compliance, loadSubmitKey(process.env));
     metadata.properties.compliance_proof_hcs = complianceTxId;
     metadata.properties.hcs_compliance_topic = topicId;
-    console.log(`✅ COMPLIANCE recorded for ${stoneId}: ${complianceTxId}`);
+    console.log(`✅ COMPLIANCE recorded for ${itemId}: ${complianceTxId}`);
   } catch (err) {
-    console.error(`❌ Could not record COMPLIANCE for ${stoneId}; nothing was pinned or minted:`, err);
+    console.error(`❌ Could not record COMPLIANCE for ${itemId}; nothing was pinned or minted:`, err);
     process.exitCode = 1;
     return;
   }
@@ -151,7 +150,7 @@ export const done = runScript("Unexpected error during minting workflow", async 
   let minted;
   try {
     minted = await pinAndMint(client, {
-      stoneId,
+      itemId,
       metadata: steps.withName(steps.withAttributes(metadata, ledger.context), ledger.context),
       images,
       documents,
@@ -163,7 +162,7 @@ export const done = runScript("Unexpected error during minting workflow", async 
     });
     console.log(`✅ Minted ${className} NFT serials: ${minted.serials} (${minted.mintTxId})`);
   } catch (err) {
-    console.error(`❌ Nothing was minted for ${stoneId}:`, err);
+    console.error(`❌ Nothing was minted for ${itemId}:`, err);
     if (err.pinnedCids?.length) {
       const pins = err.pinnedCids.map((c) => `ipfs://${c}`).join(", ");
       console.error(`   These pins are not used by any NFT; unpin them in Pinata: ${pins}`);
@@ -180,7 +179,7 @@ export const done = runScript("Unexpected error during minting workflow", async 
   let hcsTxId;
   try {
     const message = buildEvent(
-      { event: "MINT", stoneId, idField, tokenId, serials, actorId: operatorId, ref: mintTxId },
+      { event: "MINT", itemId, tokenId, serials, actorId: operatorId, ref: mintTxId },
       { ipfs_cid: cid, ...steps.mintFields(metadata) },
     );
     hcsTxId = await submitEvent(client, topicId, message, loadSubmitKey(process.env));
@@ -194,7 +193,7 @@ export const done = runScript("Unexpected error during minting workflow", async 
 
   // --- 6. Provenance log ---
   console.table({
-    [idField]: stoneId,
+    [TOKEN_CLASSES[tokenClass].idField]: itemId,
     event: "MINT",
     actor_id: operatorId,
     ipfs_cid: cid,
