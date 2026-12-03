@@ -73,12 +73,11 @@ export const PINATA_PIN_FILE = "https://api.pinata.cloud/pinning/pinFileToIPFS";
 /**
  * Checks the environment for minting a token class and returns the problems
  * found, each naming the variable that is wrong. An empty array means the
- * environment is usable. An Achala also needs UMINA_TOKEN_ID and TREASURY_ID,
- * to check its stones.
+ * environment is usable. An Achala needs only its own token: its stones are
+ * records in its metadata, not NFTs (umina-achala/umina-achala-web#144).
  */
 export function validateMintEnv(env, tokenClass = "umina") {
   const names = ["OPERATOR_ID", TOKEN_CLASSES[tokenClass].envVar, "HCS_TOPIC_ID"];
-  if (tokenClass === "achala") names.push("UMINA_TOKEN_ID", "TREASURY_ID");
   const problems = envProblems(env, [...names, "OPERATOR_KEY", "SUPPLY_KEY", "PINATA_JWT"]);
 
   const submitProblem = submitKeyProblem(env);
@@ -88,11 +87,14 @@ export function validateMintEnv(env, tokenClass = "umina") {
 }
 
 /**
- * Returns the earlier MINT event for a stone, from a topic's events (see
- * topicEvents in mirror.js), or undefined when the stone was never minted.
+ * Returns the earlier MINT event for an item, by its umina_id or achala_id,
+ * from a topic's events (see topicEvents in mirror.js), or undefined when it
+ * was never minted (umina-achala/umina-achala-web#144).
  */
-export function findMint(events, stoneId) {
-  return events.find(({ event }) => event.event === "MINT" && event.stone_id === stoneId);
+export function findMint(events, itemId) {
+  return events.find(
+    ({ event }) => event.event === "MINT" && (event.umina_id === itemId || event.achala_id === itemId),
+  );
 }
 
 /**
@@ -245,21 +247,15 @@ export function testnetFolderProblem(images, testnetDir) {
 }
 
 /**
- * Builds the HIP-412 metadata that gets pinned (umina-achala-chain#7): drops
- * the input-only `main_image`, `images` and `documents`; sets `image` and
- * `type` from the main photo's file, which is not repeated in `files[]`
+ * Builds one record that gets pinned, the item or a stone of an Achala:
+ * drops the input-only `main_image`, `images` and `documents`; sets `image`
+ * and `type` from the main photo's file, which is not repeated in `files[]`
  * (#42); adds one `files[]` entry per other photo (with its SHA-256
- * `checksum` once written) and then one per document. Files with no CID yet
- * get a placeholder ipfs:// URI, so the schema can be checked before anything
- * is pinned.
- * @param {object} metadata
- * @param {Array<{ main: boolean, description: string, version: object }>} images
- *   from collectImages, with `version` from planVersion or writeVersion
+ * `checksum` once written) and then one per document; links each
+ * certificate to its pinned report (#38).
  */
-export function buildMetadata(metadata, images, cidsByFile = new Map(), documents = []) {
-  const { main_image: _main, images: _images, documents: _documents, ...rest } =
-    structuredClone(metadata);
-  const uri = (item) => `ipfs://${cidsByFile.get(item.file) ?? "pending"}`;
+function buildRecord(record, images, documents, uri) {
+  const { main_image: _main, images: _images, documents: _documents, ...rest } = record;
   const photo = (img) => ({
     uri: uri(img.version),
     type: img.version.mime,
@@ -273,16 +269,53 @@ export function buildMetadata(metadata, images, cidsByFile = new Map(), document
   };
   // A certificate's report is one of the documents: link it by its URI (#38)
   if (Array.isArray(built.properties?.certifications)) {
-    built.properties.certifications = built.properties.certifications.map((c) =>
-      typeof c?.document === "string" && !c.document.startsWith("ipfs://")
-        ? { ...c, document: uri({ file: c.document }) }
-        : c,
-    );
+    built.properties = { ...built.properties, certifications: built.properties.certifications.map(linked(uri)) };
   }
   const main = images.find((img) => img.main);
   if (main) {
     built.image = uri(main.version);
     built.type = main.version.mime;
+  }
+  return ordered(built);
+}
+
+/** The key order of pinned metadata, as in the json/ examples; other keys follow. */
+const KEY_ORDER = ["name", "creator", "description", "image", "type", "format", "metadata_version", "properties", "files", "attributes"];
+const ordered = (record) => {
+  const keys = [...KEY_ORDER.filter((k) => k in record), ...Object.keys(record).filter((k) => !KEY_ORDER.includes(k))];
+  return Object.fromEntries(keys.map((k) => [k, record[k]]));
+};
+
+/** A certificate's or mounting material's document, as its pinned URI. */
+const linked = (uri) => (entry) =>
+  typeof entry?.document === "string" && !entry.document.startsWith("ipfs://")
+    ? { ...entry, document: uri({ file: entry.document }) }
+    : entry;
+
+/**
+ * Builds the HIP-412 metadata that gets pinned (umina-achala-chain#7): the
+ * item as buildRecord makes it and, for an Achala, each stone of uminas the
+ * same way from its own photos and documents (umina-achala/umina-achala-web#144),
+ * and each mounting material's document as its pinned URI. Files with no
+ * CID yet get a placeholder ipfs:// URI, so the schema can be checked before
+ * anything is pinned.
+ * @param {object} metadata
+ * @param {Array<{ main: boolean, description: string, version: object }>} images
+ *   from collectImages, with `version` from planVersion or writeVersion
+ * @param {Array<{ images: object[], documents: object[] }>} [stones] each
+ *   stone's photos and documents, in the order of properties.uminas
+ */
+export function buildMetadata(metadata, images, cidsByFile = new Map(), documents = [], stones = []) {
+  const uri = (item) => `ipfs://${cidsByFile.get(item.file) ?? "pending"}`;
+  const built = buildRecord(structuredClone(metadata), images, documents, uri);
+  const properties = built.properties ?? {};
+  if (Array.isArray(properties.uminas)) {
+    properties.uminas = properties.uminas.map((stone, i) =>
+      buildRecord(stone, stones[i]?.images ?? [], stones[i]?.documents ?? [], uri),
+    );
+  }
+  if (Array.isArray(properties.mounting_materials)) {
+    properties.mounting_materials = properties.mounting_materials.map(linked(uri));
   }
   return built;
 }

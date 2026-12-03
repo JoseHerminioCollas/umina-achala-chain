@@ -4,13 +4,16 @@ import path from "path";
 import { metadataFromForm, writeGeneratedMetadata } from "../src/mint/formPost.js";
 
 const template = JSON.parse(fs.readFileSync("json/umina-template.json", "utf8"));
-const example = JSON.parse(fs.readFileSync("json/umina-example.json", "utf8"));
-const schema = JSON.parse(fs.readFileSync("schema/hip412-umina-schema.json", "utf8"));
+const example = JSON.parse(fs.readFileSync("json/umina-example_1.json", "utf8"));
+const stoneSchema = JSON.parse(fs.readFileSync("schema/stone-schema.json", "utf8"));
+const achalaTemplate = JSON.parse(fs.readFileSync("json/achala-template.json", "utf8"));
+const achalaExample = JSON.parse(fs.readFileSync("json/achala-example_1.json", "utf8"));
+const achalaSchema = JSON.parse(fs.readFileSync("schema/hip412-achala-schema.json", "utf8"));
 const base = path.join(os.tmpdir(), "form-post");
 
 const form = () => ({
   description: "A stone",
-  stone_id: "UMINA-2026-CH-99",
+  umina_id: "UMINA-2026-CH-99",
   hs_code: "7103.99.00.00",
   attributes: { "Stone Type": "Chrysocolla", "Weight": "8.7 carats" },
   images: [{ file: "a.jpg", description: "Front" }],
@@ -37,7 +40,7 @@ describe("metadataFromForm", () => {
   test("puts every other field under properties", () => {
     const metadata = metadataFromForm(form(), template, base);
     expect(metadata.properties).toEqual({
-      stone_id: "UMINA-2026-CH-99",
+      umina_id: "UMINA-2026-CH-99",
       hs_code: "7103.99.00.00",
     });
   });
@@ -87,7 +90,7 @@ describe("metadataFromForm", () => {
   });
 
   test("handles a post with no attributes, images or documents", () => {
-    const metadata = metadataFromForm({ name: "S", stone_id: "UMINA-2026-CH-01" }, template, base);
+    const metadata = metadataFromForm({ name: "S", umina_id: "UMINA-2026-CH-01" }, template, base);
     expect(metadata.attributes).toEqual([]);
     expect(metadata.images).toEqual([]);
     expect(metadata.documents).toEqual([]);
@@ -95,24 +98,24 @@ describe("metadataFromForm", () => {
 });
 
 describe("writeGeneratedMetadata", () => {
-  test("writes <outDir>/<stone_id>.json and creates the folder", () => {
+  test("writes <outDir>/<umina_id>.json and creates the folder", () => {
     const outDir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "gen-")), "nested");
     const file = writeGeneratedMetadata(metadataFromForm(form(), template, base), outDir);
 
     expect(file).toBe(path.join(outDir, "UMINA-2026-CH-99.json"));
-    expect(JSON.parse(fs.readFileSync(file, "utf8")).properties.stone_id).toBe("UMINA-2026-CH-99");
+    expect(JSON.parse(fs.readFileSync(file, "utf8")).properties.umina_id).toBe("UMINA-2026-CH-99");
   });
 
-  test.each([undefined, "../escape", "a/b"])("refuses a stone_id of %s", (stoneId) => {
-    const metadata = { properties: { stone_id: stoneId } };
+  test.each([undefined, "../escape", "a/b"])("refuses a umina_id of %s", (uminaId) => {
+    const metadata = { properties: { umina_id: uminaId } };
     expect(() => writeGeneratedMetadata(metadata, os.tmpdir())).toThrow(/cannot name the metadata file/);
   });
 });
 
 describe("json/umina-template.json", () => {
-  test("has every property the schema lists and every property in umina-example.json", () => {
+  test("has every property the stone schema lists and every property in umina-example_1.json", () => {
     const names = [
-      ...Object.keys(schema.properties.properties.properties),
+      ...Object.keys(stoneSchema.properties),
       ...Object.keys(example.properties),
     ];
     names.forEach((name) => expect(template.properties).toHaveProperty(name));
@@ -132,5 +135,76 @@ describe("json/umina-template.json", () => {
   test("has no image or files, which are set at mint time", () => {
     expect(template).not.toHaveProperty("image");
     expect(template).not.toHaveProperty("files");
+  });
+});
+
+describe("json/achala-template.json (umina-achala/umina-achala-web#144)", () => {
+  test("has every property the Achala schema lists and every property in achala-example_1.json", () => {
+    const names = [
+      ...Object.keys(achalaSchema.properties.properties.properties),
+      ...Object.keys(achalaExample.properties),
+    ];
+    names.forEach((name) => expect(achalaTemplate.properties).toHaveProperty(name));
+    expect(achalaTemplate.properties).not.toHaveProperty("stone_id");
+    expect(achalaTemplate.properties).not.toHaveProperty("stones");
+    expect(achalaTemplate.properties).not.toHaveProperty("metals");
+  });
+});
+
+describe("an Achala's post (umina-achala/umina-achala-web#144)", () => {
+  const post = () => ({
+    description: "A ring",
+    achala_id: "ACHALA-2026-RI-99",
+    piece_type: "ring",
+    uminas: [
+      {
+        description: "The center stone",
+        umina_id: "UMINA-2026-OP-99",
+        stone_type: "opal",
+        reinfo_id: "",
+        certifications: [{ issuer: "Lab", document: "opal_lab.pdf" }],
+        attributes: { Weight: "1.2 carats", Grading: "" },
+        main_image: { file: "opal.png", description: "Front" },
+        documents: [{ file: "opal_lab.pdf", description: "Lab report" }],
+      },
+      { umina_id: "UMINA-2026-CH-98", stone_type: "chrysocolla", count: 12, total_carats: 1.8 },
+    ],
+    mounting_materials: [{ type: "gold", fineness: "18k", document: "gold.pdf" }, { type: "macramé" }],
+    main_image: { file: "ring.png", description: "Side view" },
+    documents: [{ file: "gold.pdf", description: "Gold invoice" }],
+  });
+
+  test("each stone is filled like an Umiña post: properties, attributes, uploads", () => {
+    const { properties } = metadataFromForm(post(), achalaTemplate, base);
+    expect(properties.achala_id).toBe("ACHALA-2026-RI-99");
+    const [opal, group] = properties.uminas;
+    expect(opal).toEqual({
+      description: "The center stone",
+      properties: {
+        umina_id: "UMINA-2026-OP-99",
+        stone_type: "opal",
+        certifications: [{ issuer: "Lab", document: path.join(base, "opal_lab.pdf") }],
+      },
+      attributes: [{ trait_type: "Weight", value: "1.2 carats" }],
+      main_image: { file: path.join(base, "opal.png"), description: "Front" },
+      images: [],
+      documents: [{ file: path.join(base, "opal_lab.pdf"), description: "Lab report" }],
+    });
+    expect(group.properties).toEqual({ umina_id: "UMINA-2026-CH-98", stone_type: "chrysocolla", count: 12, total_carats: 1.8 });
+    expect(group).not.toHaveProperty("main_image");
+  });
+
+  test("a mounting material's document names a file of the post", () => {
+    const { properties } = metadataFromForm(post(), achalaTemplate, base);
+    expect(properties.mounting_materials).toEqual([
+      { type: "gold", fineness: "18k", document: path.join(base, "gold.pdf") },
+      { type: "macramé" },
+    ]);
+  });
+
+  test("writes <outDir>/<achala_id>.json", () => {
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "gen-"));
+    const file = writeGeneratedMetadata(metadataFromForm(post(), achalaTemplate, base), outDir);
+    expect(file).toBe(path.join(outDir, "ACHALA-2026-RI-99.json"));
   });
 });

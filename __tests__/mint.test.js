@@ -8,6 +8,7 @@ import {
   checkItemId,
   collectDocuments,
   collectImages,
+  findMint,
   missingAssets,
   parseMintArgs,
   pinFile,
@@ -25,8 +26,6 @@ import {
   mintOfSerial,
   mountedProblem,
   mountedStones,
-  uminaTokenProblem,
-  withUminaTokenId,
 } from "../src/mint/achala.js";
 
 const key = PrivateKey.generateECDSA().toStringDer();
@@ -280,11 +279,9 @@ describe("parseMintArgs", () => {
 });
 
 describe("minting an Achala (umina-achala-chain#16)", () => {
-  test("validateMintEnv needs the Achala token, and the Umiña token and treasury to check its stones", () => {
-    expect(validateMintEnv(makeEnv(), "achala")).toEqual(["ACHALA_TOKEN_ID is not set", "TREASURY_ID is not set"]);
-    expect(
-      validateMintEnv(makeEnv({ UMINA_TOKEN_ID: undefined, ACHALA_TOKEN_ID: "0.0.4004", TREASURY_ID: "0.0.1001" }), "achala"),
-    ).toEqual(["UMINA_TOKEN_ID is not set"]);
+  test("validateMintEnv needs only the Achala token: its stones are not NFTs (umina-achala/umina-achala-web#144)", () => {
+    expect(validateMintEnv(makeEnv(), "achala")).toEqual(["ACHALA_TOKEN_ID is not set"]);
+    expect(validateMintEnv(makeEnv({ UMINA_TOKEN_ID: undefined, ACHALA_TOKEN_ID: "0.0.4004" }), "achala")).toEqual([]);
   });
 
   test("checkItemId follows the class and names the other one", () => {
@@ -293,20 +290,6 @@ describe("minting an Achala (umina-achala-chain#16)", () => {
     expect(checkItemId({ umina_id: "UMINA-2026-CH-03" }, "achala")).toContain("give --token umina");
     expect(checkItemId({ achala_id: "RING-1" }, "achala")).toBe(
       'properties.achala_id must look like ACHALA-2026-RI-01, got "RING-1"',
-    );
-  });
-
-  test("withUminaTokenId sets umina_token_id only when it is absent", () => {
-    const stones = [{ serial: 1, stone_id: "A" }];
-    expect(withUminaTokenId({ properties: { stones } }, "0.0.2002").properties).toEqual({ stones, umina_token_id: "0.0.2002" });
-    const typed = { properties: { stones, umina_token_id: "0.0.7" } };
-    expect(withUminaTokenId(typed, "0.0.2002")).toBe(typed);
-  });
-
-  test("uminaTokenProblem refuses a token other than UMINA_TOKEN_ID", () => {
-    expect(uminaTokenProblem({ umina_token_id: "0.0.2002" }, "0.0.2002")).toBeNull();
-    expect(uminaTokenProblem({ umina_token_id: "0.0.7" }, "0.0.2002")).toBe(
-      "properties.umina_token_id 0.0.7 is not the Umiña token 0.0.2002 (UMINA_TOKEN_ID)",
     );
   });
 
@@ -324,18 +307,32 @@ describe("minting an Achala (umina-achala-chain#16)", () => {
     expect([...mountedStones(events, "0.0.4004").keys()]).toEqual(["UMINA-2026-CH-01", "UMINA-2026-AU-01"]);
   });
 
-  test("the largest Achala MINT (9 stones) fits in one HCS message", () => {
-    const ids = Array.from({ length: 9 }, (_, i) => `UMINA-2026-CH-${String(i).padStart(4, "0")}`);
+  test("an Achala's MINT names it by achala_id and lists no stones, so it fits however many it carries", () => {
     const envelope = {
       event: "MINT",
       stoneId: "ACHALA-2026-RI-0001",
+      idField: "achala_id",
       tokenId: "0.0.12345678",
       serials: ["123456"],
       actorId: "0.0.12345678",
       ref: "0.0.12345678@1700000000.123456789",
     };
-    const message = buildEvent(envelope, { ipfs_cid: "bafkrei" + "a".repeat(52), from_stone_ids: ids });
+    const message = buildEvent(envelope, { ipfs_cid: "bafkrei" + "a".repeat(52) });
+    expect(message.achala_id).toBe("ACHALA-2026-RI-0001");
+    expect(message).not.toHaveProperty("stone_id");
     expect(Buffer.byteLength(JSON.stringify(message))).toBeLessThan(MAX_MESSAGE_BYTES);
+  });
+
+  test("findMint finds an earlier MINT by umina_id or achala_id", () => {
+    const events = [
+      { event: { event: "COMPLIANCE", umina_id: "UMINA-2026-CH-03" } },
+      { event: { event: "MINT", umina_id: "UMINA-2026-CH-03", serials: ["1"] } },
+      { event: { event: "MINT", achala_id: "ACHALA-2026-RI-01", serials: ["1"] } },
+      { event: { event: "MINT", stone_id: "UMINA-2026-OP-01", serials: ["2"] } },
+    ];
+    expect(findMint(events, "UMINA-2026-CH-03").event.serials).toEqual(["1"]);
+    expect(findMint(events, "ACHALA-2026-RI-01").event.achala_id).toBe("ACHALA-2026-RI-01");
+    expect(findMint(events, "UMINA-2026-OP-01")).toBeUndefined();
   });
 });
 

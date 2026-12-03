@@ -16,11 +16,11 @@ import { buildMetadata, pinFile, pinJson } from "./lib.js";
  * so they can be unpinned in Pinata.
  * @param {import("@hashgraph/sdk").Client} client
  * @param {{ stoneId: string, metadata: object, images: object[], documents: object[], assets: object[],
- *   tokenId: string, supplyKey: import("@hashgraph/sdk").PrivateKey, jwt: string }} mint
+ *   tokenId: string, supplyKey: import("@hashgraph/sdk").PrivateKey, jwt: string, stones?: object[] }} mint
  *   metadata already has its attributes; assets are the files to pin
  * @returns {Promise<{ cid: string, ipfsUri: string, serials: string[], mintTxId: string }>}
  */
-export async function pinAndMint(client, { stoneId, metadata, images, documents, assets, tokenId, supplyKey, jwt }) {
+export async function pinAndMint(client, { stoneId, metadata, images, documents, assets, tokenId, supplyKey, jwt, stones = [] }) {
   const pinnedCids = [];
   try {
     const cidsByFile = new Map();
@@ -32,7 +32,7 @@ export async function pinAndMint(client, { stoneId, metadata, images, documents,
       pinnedCids.push(fileCid);
       console.log(`✅ Pinned ${path.basename(item.file)}: ipfs://${fileCid}`);
     }
-    const cid = await pinJson(buildMetadata(metadata, images, cidsByFile, documents), stoneId, jwt);
+    const cid = await pinJson(buildMetadata(metadata, images, cidsByFile, documents, stones), stoneId, jwt);
     pinnedCids.push(cid);
     const ipfsUri = `ipfs://${cid}`;
     console.log(`✅ Metadata pinned to IPFS: ${ipfsUri}`);

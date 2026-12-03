@@ -9,16 +9,18 @@ import { pinAndMint } from "../src/mint/publish.js";
 // The steps of mintNFT.js that differ by token class, and pinAndMint
 // (umina-achala-chain#34). The whole script is tested in mintNFT.script.test.js.
 
+const read = (file) => JSON.parse(fs.readFileSync(`json/${file}`, "utf8"));
+
 const piece = (properties = {}) => ({
   properties: {
-    stone_id: "ACHALA-2026-RI-01",
+    achala_id: "ACHALA-2026-RI-01",
     piece_type: "ring",
     artisan_rna: "RNA-1",
     vendor_ruc: "20100066603",
     hs_code: "7113.11",
-    stones: [
-      { stone_id: "UMINA-2026-CH-01", serial: 1 },
-      { stone_id: "UMINA-2026-AM-02", serial: 2 },
+    uminas: [
+      { properties: { umina_id: "UMINA-2026-CH-01", stone_type: "chrysocolla" } },
+      { properties: { umina_id: "UMINA-2026-AM-02", stone_type: "amethyst" } },
     ],
     ...properties,
   },
@@ -26,7 +28,7 @@ const piece = (properties = {}) => ({
 
 describe("mint steps of an Umiña (umina.js)", () => {
   test("changes nothing before the checks and has no ledger checks", async () => {
-    const metadata = { properties: { stone_id: "UMINA-2026-CH-03" } };
+    const metadata = { properties: { umina_id: "UMINA-2026-CH-03" } };
     expect(umina.fill(metadata, { UMINA_TOKEN_ID: "0.0.5005" })).toBe(metadata);
     expect(umina.inputProblems(metadata, {})).toEqual([]);
     expect(await umina.checkLedger(metadata, [], {}, "0.0.5005")).toEqual({ problems: [], context: {} });
@@ -53,48 +55,38 @@ describe("mint steps of an Umiña (umina.js)", () => {
   });
 });
 
-describe("mint steps of an Achala (achala.js)", () => {
-  afterEach(() => {
-    delete global.fetch;
+describe("mint steps of an Achala (achala.js, umina-achala/umina-achala-web#144)", () => {
+  test("changes nothing before the checks and checks nothing about its stones on the ledger", async () => {
+    const metadata = piece();
+    expect(achala.fill(metadata, { UMINA_TOKEN_ID: "0.0.5005" })).toBe(metadata);
+    expect(achala.inputProblems(metadata, {}, { imagesOnly: true })).toEqual([]);
+    expect(await achala.checkLedger(metadata, [], {}, "0.0.6006")).toEqual({ problems: [], context: {} });
   });
 
-  test("fills umina_token_id from UMINA_TOKEN_ID and refuses another token", () => {
-    const env = { UMINA_TOKEN_ID: "0.0.5005" };
-    const filled = achala.fill(piece(), env);
-    expect(filled.properties.umina_token_id).toBe("0.0.5005");
-    expect(achala.inputProblems(filled, env)).toEqual([]);
-    const other = achala.fill(piece({ umina_token_id: "0.0.9999" }), env);
-    expect(achala.inputProblems(other, env)).toEqual([
-      "properties.umina_token_id 0.0.9999 is not the Umiña token 0.0.5005 (UMINA_TOKEN_ID)",
-    ]);
-  });
-
-  test("a missing UMINA_TOKEN_ID is reported here only for --images-only", () => {
-    expect(achala.fill(piece(), {}).properties.umina_token_id).toBeUndefined();
-    expect(achala.inputProblems(piece(), {})).toEqual([]);
-    expect(achala.inputProblems(piece(), {}, { imagesOnly: true })).toEqual([
-      "UMINA_TOKEN_ID is missing; it fills properties.umina_token_id",
-    ]);
-  });
-
-  test("MINT lists the stones, and a failed MINT says they are not mounted", () => {
-    expect(achala.mintFields(piece())).toEqual({ from_stone_ids: ["UMINA-2026-CH-01", "UMINA-2026-AM-02"] });
-    expect(achala.mintFailureNote(piece())).toBe(
-      "Without its MINT event the Achala's stones are not recorded as mounted: UMINA-2026-CH-01, UMINA-2026-AM-02.",
-    );
-    expect(achala.complianceFields(piece().properties).from_stone_ids).toEqual([
-      "UMINA-2026-CH-01",
-      "UMINA-2026-AM-02",
-    ]);
-  });
-
-  test("the ledger check stops when the mirror node cannot be read", async () => {
-    global.fetch = jest.fn(async () => {
-      throw new Error("offline");
+  test("one COMPLIANCE for the piece, with a stone count and no stone IDs; MINT lists no stones", () => {
+    expect(achala.complianceFields(piece().properties)).toEqual({
+      piece_type: "ring",
+      artisan_rna: "RNA-1",
+      vendor_ruc: "20100066603",
+      hs_code: "7113.11",
+      stone_count: 2,
     });
-    const result = await achala.checkLedger(piece(), [], { UMINA_TOKEN_ID: "0.0.5005" }, "0.0.6006");
-    expect(result).toEqual({ error: "Cannot check the stones on the mirror node: offline" });
+    expect(achala.mintFields(piece())).toEqual({});
+    expect(achala.mintFailureNote(piece())).toBeNull();
   });
+
+  test.each(["achala-example_1.json", "achala-example_2.json"])(
+    "names and attributes of the piece and each stone are those of %s",
+    (file) => {
+      const example = read(file);
+      const built = achala.withName(achala.withAttributes(example));
+      expect(built.name).toBe(example.name);
+      expect(built.attributes).toEqual(example.attributes);
+      expect(built.properties.uminas.map((s) => [s.name, s.attributes])).toEqual(
+        example.properties.uminas.map((s) => [s.name, s.attributes]),
+      );
+    },
+  );
 });
 
 describe("pinAndMint (publish.js)", () => {
@@ -114,7 +106,7 @@ describe("pinAndMint (publish.js)", () => {
     const asset = { file, mime: "image/jpeg" };
     return {
       stoneId: "UMINA-2026-CH-03",
-      metadata: { name: "Chrysocolla", properties: { stone_id: "UMINA-2026-CH-03" } },
+      metadata: { name: "Chrysocolla", properties: { umina_id: "UMINA-2026-CH-03" } },
       images: [],
       documents: [],
       // The same file twice is pinned once

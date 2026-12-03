@@ -27,10 +27,14 @@ export function utcSeconds(date) {
 /**
  * Builds an event message with the envelope fields first, then the
  * event-specific fields. `stoneId` and `ref` are left out when not given.
+ * The item's ID goes in `idField`: `umina_id` or `achala_id` for what the mint
+ * writes (umina-achala/umina-achala-web#144), `stone_id` by default until the
+ * other scripts move to the new key.
  * Throws when the message would not fit in one HCS message.
  * @param {object} envelope
  * @param {string} envelope.event event type, e.g. "MINT" or "SALE"
- * @param {string} [envelope.stoneId]
+ * @param {string} [envelope.stoneId] the item's ID
+ * @param {string} [envelope.idField] its field name, default stone_id
  * @param {string} envelope.tokenId
  * @param {Array<string|number>} envelope.serials
  * @param {string} envelope.actorId account that submits the event
@@ -39,13 +43,13 @@ export function utcSeconds(date) {
  * @param {object} [fields] event-specific fields
  */
 export function buildEvent(
-  { event, stoneId, tokenId, serials, actorId, occurredAt = new Date(), ref },
+  { event, stoneId, idField = "stone_id", tokenId, serials, actorId, occurredAt = new Date(), ref },
   fields = {},
 ) {
   const message = {
     event,
     schema_version: SCHEMA_VERSION,
-    ...(stoneId && { stone_id: stoneId }),
+    ...(stoneId && { [idField]: stoneId }),
     token_id: String(tokenId),
     serials: serials.map(String),
     actor_id: String(actorId),

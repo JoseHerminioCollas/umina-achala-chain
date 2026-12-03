@@ -7,17 +7,14 @@
  * one type is one record with count and total_carats. mounting_materials
  * (gold, silver, macramé, ...) are free text. The buyer gets one NFT.
  *
- * Here now: the checks the schema cannot express (achalaProblems), the
- * attributes (withAchalaAttributes, withStoneAttributes) and the name.
+ * Here: the checks the schema cannot express (achalaProblems), the
+ * attributes (withAchalaAttributes, withStoneAttributes), and the mint steps.
  * Still in the old model, where the stones were Umiña NFTs moved with the
- * piece, until the mint, sale and transfer step of #144: the mint steps'
- * fill, inputProblems, checkLedger, complianceFields and mintFields, and the
- * ledger and sale helpers (mountedStones, stoneLedgerProblems,
- * achalaSalePlan, ...).
+ * piece, until the events step of #144: the ledger and sale helpers
+ * (mountedStones, mountedProblem, achalaSalePlan, achalaSaleFields, ...).
  */
 
 import { GENERATED_TRAITS, STONE_TYPES } from "./stoneTypes.js";
-import { nftInfo } from "../mirror.js";
 import { achalaName, stoneName } from "./names.js";
 import { mintSteps as uminaSteps } from "./umina.js";
 
@@ -32,23 +29,6 @@ export const PIECE_NAMES = {
   bracelet: "Bracelet",
   brooch: "Brooch",
 };
-
-/**
- * Sets properties.umina_token_id, the Umiña token every stone of the piece
- * is in, when it is absent, so the form only needs each stone's stone_id and
- * serial. A value already there is kept, and uminaTokenProblem refuses it if
- * it is not the Umiña token.
- */
-export function withUminaTokenId(metadata, uminaTokenId) {
-  if (metadata.properties?.umina_token_id != null) return metadata;
-  return { ...metadata, properties: { ...metadata.properties, umina_token_id: uminaTokenId } };
-}
-
-/** A problem when properties.umina_token_id is not the Umiña token, or null. */
-export function uminaTokenProblem(properties, uminaTokenId) {
-  if (properties.umina_token_id === String(uminaTokenId)) return null;
-  return `properties.umina_token_id ${properties.umina_token_id} is not the Umiña token ${uminaTokenId} (UMINA_TOKEN_ID)`;
-}
 
 const pinned = (uri) => typeof uri === "string" && uri.startsWith("ipfs://") && uri !== "ipfs://pending";
 
@@ -106,61 +86,6 @@ export function mountedStones(events, achalaTokenId) {
 }
 
 /**
- * Checks each stone of an Achala against the ledger before anything is sent:
- * minted in the Umiña token under that stone_id and serial (its MINT event),
- * not burned, held by the treasury, and not mounted in another Achala. The
- * stones' token is checked first, by uminaTokenProblem.
- * @param {Array<{ serial: number, stone_id: string }>} stones
- * @param {Array<object | null>} nfts mirror node NFT info per stone (nftInfo)
- * @param {Array<{ sequence_number: number, event: object }>} events the provenance topic
- * @param {{ uminaTokenId: string, achalaTokenId: string, treasuryId: string }} ids
- * @returns {string[]}
- */
-export function stoneLedgerProblems(stones, nfts, events, { uminaTokenId, achalaTokenId, treasuryId }) {
-  const problems = [];
-  const mounted = mountedStones(events, achalaTokenId);
-  stones.forEach((stone, i) => {
-    const nft = `${uminaTokenId}/${stone.serial}`;
-    const mint = events.find(
-      ({ event }) =>
-        event.event === "MINT" &&
-        event.stone_id === stone.stone_id &&
-        event.token_id === String(uminaTokenId) &&
-        (event.serials ?? []).includes(String(stone.serial)),
-    );
-    if (!mint) problems.push(`${stone.stone_id}: no MINT event for it with serial ${nft}`);
-    const info = nfts[i];
-    if (!info) problems.push(`${stone.stone_id}: ${nft} does not exist`);
-    else if (info.deleted) problems.push(`${stone.stone_id}: ${nft} is burned`);
-    else if (info.account_id !== String(treasuryId)) {
-      problems.push(`${stone.stone_id}: ${nft} is held by ${info.account_id}, not the treasury ${treasuryId}`);
-    }
-    const earlier = mounted.get(stone.stone_id);
-    if (earlier) {
-      problems.push(
-        `${stone.stone_id} is already mounted in Achala ${earlier.event.stone_id} (${achalaTokenId}/${earlier.event.serials.join(",")}, MINT #${earlier.sequence_number})`,
-      );
-    }
-  });
-  return problems;
-}
-
-/**
- * The stone type of each stone, from its latest COMPLIANCE event, as
- * stone_id → stone type id. Stones with none are left out.
- */
-export function stoneTypesFromEvents(events, stones) {
-  const ids = new Set(stones.map((s) => s.stone_id));
-  const types = new Map();
-  for (const { event } of events) {
-    if (event.event === "COMPLIANCE" && ids.has(event.stone_id) && event.stone_type) {
-      types.set(event.stone_id, event.stone_type);
-    }
-  }
-  return types;
-}
-
-/**
  * Returns the metadata's attributes with Piece Type, Mounting, Stones and
  * Artisan written from its properties, replacing any hand-written ones (and
  * the Metal of earlier pieces). Mounting is each material with its
@@ -213,17 +138,6 @@ export function withStoneAttributes(stone) {
     { trait_type: "Total Weight", value: `${carats} carats` },
   );
   return { ...typed, attributes };
-}
-
-/** The COMPLIANCE fields of an Achala, posted before its metadata is pinned. */
-export function achalaComplianceFields(properties) {
-  return {
-    piece_type: properties.piece_type,
-    artisan_rna: properties.artisan_rna,
-    vendor_ruc: properties.vendor_ruc,
-    hs_code: properties.hs_code,
-    from_stone_ids: properties.stones.map((s) => s.stone_id),
-  };
 }
 
 /**
@@ -334,66 +248,54 @@ export function achalaSaleFields(stones, uminaTokenId) {
 }
 
 /**
- * What minting an Achala does at each step that differs by token class
- * (umina-achala-chain#34); umina.js describes the steps. The stones are named
- * by stone_id and serial, all in the Umiña token (UMINA_TOKEN_ID).
+ * The Achala's mint steps (umina-achala-chain#34; umina-achala/umina-achala-web#144);
+ * umina.js describes the steps. The stones are records in the Achala's own
+ * metadata, not NFTs, and the person who makes the piece is responsible for
+ * them meeting the requirements: nothing about them is checked on the
+ * ledger.
  */
 export const mintSteps = {
-  /** properties.umina_token_id from UMINA_TOKEN_ID when it is absent. */
-  fill: (metadata, env) => (env.UMINA_TOKEN_ID ? withUminaTokenId(metadata, env.UMINA_TOKEN_ID) : metadata),
+  fill: (metadata) => metadata,
 
-  /**
-   * properties.umina_token_id must be the Umiña token. A missing
-   * UMINA_TOKEN_ID is reported here only for --images-only, which skips the
-   * environment check that otherwise reports it.
-   */
-  inputProblems: (metadata, env, { imagesOnly } = {}) => {
-    if (!env.UMINA_TOKEN_ID) {
-      return imagesOnly ? ["UMINA_TOKEN_ID is missing; it fills properties.umina_token_id"] : [];
-    }
-    const problem = uminaTokenProblem(metadata.properties ?? {}, env.UMINA_TOKEN_ID);
-    return problem ? [problem] : [];
+  inputProblems: () => [],
+
+  /** Only that the achala_id is not minted yet, which mintNFT.js checks. */
+  checkLedger: async () => ({ problems: [], context: {} }),
+
+  /** Piece Type, Mounting, Stones and Artisan; each stone's own attributes. */
+  withAttributes: (metadata) => {
+    const piece = withAchalaAttributes(metadata);
+    const stones = piece.properties?.uminas;
+    if (!Array.isArray(stones)) return piece;
+    return { ...piece, properties: { ...piece.properties, uminas: stones.map((stone) => withStoneAttributes(stone)) } };
   },
 
-  /**
-   * Each stone, on the mirror node and in the topic's events: in the Umiña
-   * token, matching its MINT event, not burned, held by the treasury and not
-   * mounted in another Achala. The context has the stones and their types.
-   */
-  checkLedger: async (metadata, events, env, tokenId) => {
-    const { stones } = metadata.properties;
-    let nfts;
-    try {
-      nfts = await Promise.all(stones.map((s) => nftInfo(env.UMINA_TOKEN_ID, s.serial)));
-    } catch (err) {
-      return { error: `Cannot check the stones on the mirror node: ${err.message}` };
-    }
-    const problems = stoneLedgerProblems(stones, nfts, events, {
-      uminaTokenId: env.UMINA_TOKEN_ID,
-      achalaTokenId: tokenId,
-      treasuryId: env.TREASURY_ID,
-    });
-    if (problems.length) return { problems };
+  /** The piece's name and each stone's (#38). */
+  withName: (metadata) => {
+    const named = { ...metadata, name: achalaName(metadata.properties) };
+    const stones = named.properties?.uminas;
+    if (!Array.isArray(stones)) return named;
     return {
-      problems: [],
-      context: { stoneTypeById: stoneTypesFromEvents(events, stones) },
-      message: `Stones checked: ${stones.map((s) => s.stone_id).join(", ")}`,
+      ...named,
+      properties: { ...named.properties, uminas: stones.map((stone) => ({ ...stone, name: stoneName(stone?.properties) })) },
     };
   },
 
-  /** Piece Type, Mounting, Stones and Artisan. */
-  withAttributes: (metadata) => withAchalaAttributes(metadata),
+  /**
+   * One COMPLIANCE event for the piece: piece type, artisan, RUC, HS code
+   * and how many stone records it carries (not their IDs, which could pass
+   * the 1024-byte message limit).
+   */
+  complianceFields: (properties) => ({
+    piece_type: properties.piece_type,
+    artisan_rna: properties.artisan_rna,
+    vendor_ruc: properties.vendor_ruc,
+    hs_code: properties.hs_code,
+    stone_count: Array.isArray(properties.uminas) ? properties.uminas.length : 0,
+  }),
 
-  /** The name, built from the piece, its stones and mounting, and its achala_id (#38). */
-  withName: (metadata) => ({ ...metadata, name: achalaName(metadata.properties) }),
+  /** MINT lists no stones: they are in the metadata. */
+  mintFields: () => ({}),
 
-  complianceFields: (properties) => achalaComplianceFields(properties),
-
-  /** The stones, which the MINT event records as mounted. */
-  mintFields: (metadata) => ({ from_stone_ids: metadata.properties.stones.map((s) => s.stone_id) }),
-
-  mintFailureNote: (metadata) =>
-    `Without its MINT event the Achala's stones are not recorded as mounted: ${metadata.properties.stones
-      .map((s) => s.stone_id)
-      .join(", ")}.`,
+  mintFailureNote: () => null,
 };

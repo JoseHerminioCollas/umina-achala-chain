@@ -49,9 +49,42 @@ function prune(object) {
   return result;
 }
 
+/** A certificate's report names a file of the post, like the uploads (#38). */
+function resolveCertificates(properties, baseDir) {
+  if (!Array.isArray(properties.certifications)) return properties;
+  return {
+    ...properties,
+    certifications: properties.certifications.map((c) =>
+      typeof c?.document === "string" && c.document ? { ...c, document: path.resolve(baseDir, c.document) } : c,
+    ),
+  };
+}
+
+/**
+ * One stone of an Achala's post (umina-achala/umina-achala-web#144): the
+ * same fields as an Umiña post, under properties, with its own description,
+ * attributes, main_image, images and documents. Its name is built by the
+ * mint, like the piece's.
+ */
+function stoneFromForm(post, baseDir) {
+  const stone = prune({
+    description: post?.description,
+    properties: resolveCertificates(
+      prune(Object.fromEntries(Object.entries(post ?? {}).filter(([key]) => !RESERVED.includes(key)))),
+      baseDir,
+    ),
+  });
+  stone.attributes = toAttributes(post?.attributes);
+  if (post?.main_image) stone.main_image = resolveUploads([post.main_image], baseDir)[0];
+  stone.images = resolveUploads(post?.images, baseDir);
+  stone.documents = resolveUploads(post?.documents, baseDir);
+  return stone;
+}
+
 /**
  * Fills a copy of the template from a form post. Every field other than name,
  * description, creator, attributes, images and documents goes under `properties`.
+ * An Achala's `uminas` are stone posts, each filled the same way.
  * Empty fields are removed. The post's name is not copied: the mint builds it,
  * and prepareMint refuses a post that has one (umina-achala-chain#38).
  */
@@ -63,10 +96,13 @@ export function metadataFromForm(form, template, baseDir) {
     ...filled.properties,
     ...Object.fromEntries(Object.entries(form).filter(([key]) => !RESERVED.includes(key))),
   });
-  // A certificate's report names a file of the post, like the uploads (#38)
-  if (Array.isArray(filled.properties.certifications)) {
-    filled.properties.certifications = filled.properties.certifications.map((c) =>
-      typeof c?.document === "string" && c.document ? { ...c, document: path.resolve(baseDir, c.document) } : c,
+  filled.properties = resolveCertificates(filled.properties, baseDir);
+  // An Achala's stones, each a post of its own (#144)
+  if (Array.isArray(form.uminas)) filled.properties.uminas = form.uminas.map((post) => stoneFromForm(post, baseDir));
+  // A mounting material's proof names a file of the post too
+  if (Array.isArray(filled.properties.mounting_materials)) {
+    filled.properties.mounting_materials = filled.properties.mounting_materials.map((m) =>
+      typeof m?.document === "string" && m.document ? { ...m, document: path.resolve(baseDir, m.document) } : m,
     );
   }
   filled.attributes = toAttributes(form.attributes);

@@ -159,17 +159,17 @@ async function runScript(...args) {
   await done;
 }
 
-// Writes a metadata file (the example template plus a list of images) and the
+// Writes an input metadata file (the example without what the mint adds, plus a list of images) and the
 // image files it names into a temp folder, and returns the metadata file path.
 // A real 1600×1200 JPEG (made once in beforeAll), so sharp can read the photos
 let photo;
 
 // The first image name becomes main_image and the rest go in images.
 function writeMetadata(change = () => {}, imageNames = ["front.jpg", "back.jpg"], documentNames = []) {
-  const metadata = JSON.parse(fs.readFileSync("json/umina-example.json", "utf8"));
-  // The example names its own photos in testnet/; each test names its own
-  delete metadata.main_image;
-  delete metadata.images;
+  // The example is pinned metadata: drop what the mint adds (name, image, files)
+  const { name: _n, image: _i, type: _t, files: _f, ...metadata } = JSON.parse(
+    fs.readFileSync("json/umina-example_1.json", "utf8"),
+  );
   const entry = (name) => ({ file: name, description: `${name} description` });
   const [main, ...others] = imageNames;
   if (main) metadata.main_image = entry(main);
@@ -264,7 +264,7 @@ describe("mintNFT.js", () => {
     expect(calls.pin.body.pinataMetadata.name).toBe("UMINA-2026-CH-03");
   });
 
-  test("writes one file per photo to <out>/<stone_id>/, at most 1600 px", async () => {
+  test("writes one file per photo to <out>/<umina_id>/, at most 1600 px", async () => {
     mockDependencies();
     await runScript(writeMetadata());
 
@@ -308,7 +308,7 @@ describe("mintNFT.js", () => {
     expect(calls.hcs.message).toEqual({
       event: "MINT",
       schema_version: 1,
-      stone_id: "UMINA-2026-CH-03",
+      umina_id: "UMINA-2026-CH-03",
       token_id: "0.0.2002",
       serials: ["7"],
       actor_id: "0.0.1001",
@@ -361,7 +361,7 @@ describe("mintNFT.js", () => {
     expect(calls.order[0]).toBe("compliance");
     expect(calls.compliance.message).toMatchObject({
       event: "COMPLIANCE",
-      stone_id: "UMINA-2026-CH-03",
+      umina_id: "UMINA-2026-CH-03",
       serials: [],
       stone_type: "chrysocolla",
       vendor_ruc: "20999887768",
@@ -445,12 +445,12 @@ describe("mintNFT.js", () => {
     expect(process.exitCode).toBe(1);
   });
 
-  test("rejects a stone_id outside the UMINA-YYYY-XX-NN scheme", async () => {
+  test("rejects a umina_id outside the UMINA-YYYY-XX-NN scheme", async () => {
     mockDependencies();
-    await runScript(writeMetadata((m) => (m.properties.stone_id = "Chrysocolla-2026-05-10T12:00:00Z")));
+    await runScript(writeMetadata((m) => (m.properties.umina_id = "Chrysocolla-2026-05-10T12:00:00Z")));
 
     expect(console.error).toHaveBeenCalledWith(
-      expect.stringContaining("properties.stone_id must look like UMINA-2026-CH-03"),
+      expect.stringContaining("properties.umina_id must look like UMINA-2026-CH-03"),
     );
     expect(calls.order).toEqual([]);
     expect(process.exitCode).toBe(1);
@@ -623,9 +623,9 @@ describe("mintNFT.js", () => {
     ]);
   });
 
-  test("refuses a stone_id that already has a MINT event and pins nothing", async () => {
+  test("refuses a umina_id that already has a MINT event and pins nothing", async () => {
     mockDependencies({
-      topicEvents: [{ event: "MINT", stone_id: "UMINA-2026-CH-03", serials: ["4"] }],
+      topicEvents: [{ event: "MINT", umina_id: "UMINA-2026-CH-03", serials: ["4"] }],
     });
     await runScript(writeMetadata());
 
@@ -639,8 +639,8 @@ describe("mintNFT.js", () => {
   test("ignores MINT events for other stones and other event types", async () => {
     mockDependencies({
       topicEvents: [
-        { event: "MINT", stone_id: "UMINA-2026-CH-04", serials: ["5"] },
-        { event: "SALE", stone_id: "UMINA-2026-CH-03", serials: ["4"] },
+        { event: "MINT", umina_id: "UMINA-2026-CH-04", serials: ["5"] },
+        { event: "SALE", umina_id: "UMINA-2026-CH-03", serials: ["4"] },
       ],
     });
     await runScript(writeMetadata());
@@ -648,9 +648,9 @@ describe("mintNFT.js", () => {
     expect(calls.order).toEqual(["compliance", "pinFile", "pinFile", "pin", "mint", "hcs"]);
   });
 
-  test("--force mints a stone_id that already has a MINT event", async () => {
+  test("--force mints a umina_id that already has a MINT event", async () => {
     mockDependencies({
-      topicEvents: [{ event: "MINT", stone_id: "UMINA-2026-CH-03", serials: ["4"] }],
+      topicEvents: [{ event: "MINT", umina_id: "UMINA-2026-CH-03", serials: ["4"] }],
     });
     await runScript(writeMetadata(), "--force");
 
@@ -744,7 +744,7 @@ describe("mintNFT.js", () => {
     fs.writeFileSync(path.join(dir, "receipt.pdf"), "data");
     const post = {
       description: "Posted through the mint form",
-      stone_id: "UMINA-2026-CH-77",
+      umina_id: "UMINA-2026-CH-77",
       stone_type: "chrysocolla",
       specimen_form: "worked",
       hs_code: "7103.99.00.00",
@@ -785,7 +785,7 @@ describe("mintNFT.js", () => {
     await runScript("--form", file, "--out", outDir, "--dry-run");
 
     expect(console.error).toHaveBeenCalledWith(
-      `   - ${file} has a name ("Umiña Stone #99 - Chrysocolla"): the mint builds the name from the type and the stone_id; remove it (umina-achala-chain#38)`,
+      `   - ${file} has a name ("Umiña Stone #99 - Chrysocolla"): the mint builds the name from the type and the ID; remove it (umina-achala-chain#38)`,
     );
     expect(calls.order).toEqual([]);
     expect(process.exitCode).toBe(1);
@@ -797,7 +797,7 @@ describe("mintNFT.js", () => {
     await runScript("--form", file, "--out", outDir);
 
     const generated = JSON.parse(fs.readFileSync(path.join(outDir, "UMINA-2026-CH-77.json"), "utf8"));
-    expect(generated.properties.stone_id).toBe("UMINA-2026-CH-77");
+    expect(generated.properties.umina_id).toBe("UMINA-2026-CH-77");
     expect(generated.main_image.file).toBe(path.join(path.dirname(file), "front.jpg"));
 
     expect(calls.order).toEqual(["compliance", "pinFile", "pinFile", "pin", "mint", "hcs"]);
@@ -809,7 +809,7 @@ describe("mintNFT.js", () => {
     ]);
     // The main photo is only in `image` (#42); files has the receipt
     expect(pinned.files.map((f) => f.metadata.description)).toEqual(["Store receipt"]);
-    expect(calls.hcs.message.stone_id).toBe("UMINA-2026-CH-77");
+    expect(calls.hcs.message.umina_id).toBe("UMINA-2026-CH-77");
     expect(process.exitCode).toBeUndefined();
   });
 
@@ -843,178 +843,145 @@ describe("mintNFT.js", () => {
     expect(process.exitCode).toBe(1);
   });
 
-  // --- Achala (umina-achala-chain#16) ---
+  // --- Achala (umina-achala/umina-achala-web#144): one NFT that carries its stones ---
 
-  // An Achala metadata file from json/achala-example.json, with its own photo
-  function writeAchala(change = () => {}, documentNames = []) {
+  // An input Achala file from json/achala-example_1.json: the piece and each
+  // stone without what the mint adds, each with its own photo; the gold's
+  // invoice is the piece's document
+  function writeAchala(change = () => {}) {
     return writeMetadata(
       (m) => {
-        const achala = JSON.parse(fs.readFileSync("json/achala-example.json", "utf8"));
+        const { name: _n, image: _i, type: _t, files: _f, ...achala } = JSON.parse(
+          fs.readFileSync("json/achala-example_1.json", "utf8"),
+        );
         const { main_image, documents } = m;
         for (const key of Object.keys(m)) delete m[key];
-        Object.assign(m, achala, { main_image }, documents && { documents });
-        delete m.images;
+        Object.assign(m, achala, { main_image, documents });
+        m.properties.uminas = m.properties.uminas.map(({ name: _sn, image: _si, type: _st, files: _sf, ...stone }) => {
+          delete stone.properties.certifications; // their reports are pinned files in the example
+          return { ...stone, main_image: { file: "front.jpg", description: "Stone" } };
+        });
+        m.properties.mounting_materials[0].document = "invoice.pdf";
         change(m);
       },
       ["front.jpg"],
-      documentNames,
+      ["invoice.pdf"],
     );
   }
-
-  // The provenance topic once both stones of the example are minted
-  const stoneEvents = [
-    { event: "COMPLIANCE", stone_id: "UMINA-2026-CH-03", token_id: "0.0.2002", serials: [], stone_type: "chrysocolla" },
-    { event: "MINT", stone_id: "UMINA-2026-CH-03", token_id: "0.0.2002", serials: ["3"] },
-    { event: "COMPLIANCE", stone_id: "UMINA-2026-AU-01", token_id: "0.0.2002", serials: [], stone_type: "gold" },
-    { event: "MINT", stone_id: "UMINA-2026-AU-01", token_id: "0.0.2002", serials: ["4"] },
-  ];
 
   function achalaEnv() {
-    Object.assign(process.env, { ACHALA_TOKEN_ID: "0.0.4004", TREASURY_ID: "0.0.1001" });
+    Object.assign(process.env, { ACHALA_TOKEN_ID: "0.0.4004" });
   }
 
-  test("--token achala checks the stones, mints under ACHALA_TOKEN_ID, records MINT with its stones and no stone events", async () => {
+  test("--token achala mints one NFT: one COMPLIANCE with a stone count, MINT without stones, keyed by achala_id", async () => {
     achalaEnv();
-    mockDependencies({ topicEvents: stoneEvents });
+    mockDependencies();
     await runScript(writeAchala(), "--token", "achala");
 
-    expect(calls.mirror).toEqual(
-      expect.arrayContaining([
-        "https://testnet.mirrornode.hedera.com/api/v1/tokens/0.0.2002/nfts/3",
-        "https://testnet.mirrornode.hedera.com/api/v1/tokens/0.0.2002/nfts/4",
-      ]),
-    );
-    expect(calls.order).toEqual(["compliance", "pinFile", "pin", "mint", "hcs"]);
+    // the piece's photo, each stone's photo, the invoice; no NFT is read
+    expect(calls.order).toEqual(["compliance", ...Array(7).fill("pinFile"), "pin", "mint", "hcs"]);
+    expect(calls.mirror.some((u) => u.includes("/nfts/"))).toBe(false);
     expect(calls.mint.tokenId).toBe("0.0.4004");
 
     const [compliance, mint, ...others] = calls.messages;
     expect(compliance).toMatchObject({
       event: "COMPLIANCE",
-      stone_id: "ACHALA-2026-RI-01",
+      achala_id: "ACHALA-2026-RI-01",
       token_id: "0.0.4004",
       piece_type: "ring",
       artisan_rna: "RNA-112233",
-      from_stone_ids: ["UMINA-2026-CH-03", "UMINA-2026-AU-01"],
+      stone_count: 5,
     });
     expect(mint).toMatchObject({
       event: "MINT",
-      stone_id: "ACHALA-2026-RI-01",
+      achala_id: "ACHALA-2026-RI-01",
       token_id: "0.0.4004",
       serials: ["7"],
       ipfs_cid: "QmMockCID12345",
-      from_stone_ids: ["UMINA-2026-CH-03", "UMINA-2026-AU-01"],
     });
+    for (const message of [compliance, mint]) {
+      expect(message).not.toHaveProperty("stone_id");
+      expect(message).not.toHaveProperty("from_stone_ids");
+    }
     expect(others).toEqual([]);
     expect(process.exitCode).toBeUndefined();
   });
 
-  test("an Achala's attributes are written from its data, stone names from their COMPLIANCE events", async () => {
+  test("the pinned Achala carries each stone in full: name, photo, attributes; the invoice is linked", async () => {
     achalaEnv();
-    mockDependencies({ topicEvents: stoneEvents });
+    mockDependencies();
     await runScript(writeAchala((m) => m.attributes.push({ trait_type: "Stones", value: "typed by hand" })), "--token", "achala");
 
-    expect(calls.pin.body.pinataContent.attributes).toEqual([
-      { trait_type: "Piece Type", value: "Ring" },
-      { trait_type: "Metal", value: "Gold 18k" },
-      { trait_type: "Stones", value: "Chrysocolla, Gold" },
-      { trait_type: "Artisan", value: "RNA-112233" },
-      { trait_type: "Ring Size", value: "7" },
+    const pinned = calls.pin.body.pinataContent;
+    const example = JSON.parse(fs.readFileSync("json/achala-example_1.json", "utf8"));
+    expect(pinned.name).toBe(example.name);
+    expect(pinned.attributes).toEqual(example.attributes);
+    expect(pinned.image).toBe("ipfs://QmFile1");
+    expect(pinned.files).toEqual([
+      { uri: "ipfs://QmFile7", type: "application/pdf", metadata: { description: "invoice.pdf description" } },
     ]);
+    expect(pinned.properties.mounting_materials[0].document).toBe("ipfs://QmFile7");
+    expect(pinned.properties.uminas.map((s) => [s.name, s.image, s.type])).toEqual([
+      ["Chrysocolla", "ipfs://QmFile2", "image/jpeg"],
+      ["Gold", "ipfs://QmFile3", "image/jpeg"],
+      ["Opal", "ipfs://QmFile4", "image/jpeg"],
+      ["Rhodonite", "ipfs://QmFile5", "image/jpeg"],
+      ["Chrysocolla × 12", "ipfs://QmFile6", "image/jpeg"],
+    ]);
+    expect(pinned.properties.uminas[4].attributes.slice(0, 4)).toEqual([
+      { trait_type: "Stone Type", value: "Chrysocolla" },
+      { trait_type: "Form", value: "Worked" },
+      { trait_type: "Count", value: "12" },
+      { trait_type: "Total Weight", value: "1.8 carats" },
+    ]);
+    for (const stone of pinned.properties.uminas) {
+      expect(stone).not.toHaveProperty("main_image");
+      expect(stone).not.toHaveProperty("documents");
+    }
+  });
+
+  test("each stone's photo goes to <out>/<achala_id>/<umina_id>/", async () => {
+    achalaEnv();
+    mockDependencies();
+    await runScript(writeAchala(), "--token", "achala", "--images-only");
+
+    expect(fs.existsSync(path.join(outDir, "ACHALA-2026-RI-01", "01.jpg"))).toBe(true);
+    expect(fs.existsSync(path.join(outDir, "ACHALA-2026-RI-01", "UMINA-2026-OP-01", "01.jpg"))).toBe(true);
+    expect(calls.order).toEqual([]);
   });
 
   test.each([
-    ["is held by someone else", { nfts: { "0.0.2002/3": { account_id: "0.0.5005", deleted: false } } }, "UMINA-2026-CH-03: 0.0.2002/3 is held by 0.0.5005, not the treasury 0.0.1001"],
-    ["is burned", { nfts: { "0.0.2002/3": { account_id: "0.0.1001", deleted: true } } }, "UMINA-2026-CH-03: 0.0.2002/3 is burned"],
-    ["does not exist", { nfts: { "0.0.2002/3": null } }, "UMINA-2026-CH-03: 0.0.2002/3 does not exist"],
-    ["has no MINT event with that serial", { topicEvents: stoneEvents.filter((e) => e.serials[0] !== "3") }, "UMINA-2026-CH-03: no MINT event for it with serial 0.0.2002/3"],
-    [
-      "is mounted in another Achala",
-      {
-        topicEvents: [
-          ...stoneEvents,
-          { event: "MINT", stone_id: "ACHALA-2026-RI-02", token_id: "0.0.4004", serials: ["2"], from_stone_ids: ["UMINA-2026-CH-03"] },
-        ],
-      },
-      "UMINA-2026-CH-03 is already mounted in Achala ACHALA-2026-RI-02 (0.0.4004/2, MINT #5)",
-    ],
-  ])("refuses a stone that %s, and sends nothing", async (_, options, problem) => {
-    achalaEnv();
-    mockDependencies({ topicEvents: stoneEvents, ...options });
-    await runScript(writeAchala(), "--token", "achala", "--force");
-
-    expect(console.error).toHaveBeenCalledWith(`   - ${problem}`);
-    expect(calls.order).toEqual([]);
-    expect(process.exitCode).toBe(1);
-  });
-
-  test("a stone whose Achala was burned (taken apart) can be mounted again", async () => {
-    achalaEnv();
-    mockDependencies({
-      topicEvents: [
-        ...stoneEvents,
-        { event: "MINT", stone_id: "ACHALA-2026-RI-02", token_id: "0.0.4004", serials: ["2"], from_stone_ids: ["UMINA-2026-CH-03"] },
-        { event: "BURN", token_id: "0.0.4004", serials: ["2"], reason: "Piece disassembled" },
-      ],
-    });
-    await runScript(writeAchala(), "--token", "achala");
-
-    expect(calls.order).toContain("mint");
-    expect(process.exitCode).toBeUndefined();
-  });
-
-  test("refuses stones from another token before reading the ledger", async () => {
-    achalaEnv();
-    mockDependencies({ topicEvents: stoneEvents });
-    await runScript(writeAchala((m) => (m.properties.umina_token_id = "0.0.9999")), "--token", "achala");
-
-    expect(console.error).toHaveBeenCalledWith(
-      "   - properties.umina_token_id 0.0.9999 is not the Umiña token 0.0.2002 (UMINA_TOKEN_ID)",
-    );
-    expect(calls.mirror).toEqual([]);
-    expect(calls.order).toEqual([]);
-    expect(process.exitCode).toBe(1);
-  });
-
-  test("a stone may not name its own token_id: the token is umina_token_id", async () => {
-    achalaEnv();
-    mockDependencies({ topicEvents: stoneEvents });
-    await runScript(writeAchala((m) => (m.properties.stones[0].token_id = "0.0.2002")), "--token", "achala", "--dry-run");
-
-    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("must NOT have additional properties"));
-    expect(process.exitCode).toBe(1);
-  });
-
-  test.each([
-    ["no stones", (m) => (m.properties.stones = []), "must NOT have fewer than 1 items"],
-    ["a stone listed twice", (m) => m.properties.stones.push(m.properties.stones[0]), "lists serial 3 twice"],
-    ["a metal that is not a metal", (m) => (m.properties.metals[0].stone_type = "chrysocolla"), '"chrysocolla" is not a metal'],
-    ["a metal from an Umiña not in the piece", (m) => (m.properties.metals[0].stone_id = "UMINA-2026-AU-09"), "its stone_id must be one of properties.stones"],
-    ["a metal from an invoice with no document", (m) => (m.properties.metals[0].source = "invoice"), "add the invoice to documents"],
+    ["no stones", (m) => (m.properties.uminas = []), "must NOT have fewer than 1 items"],
+    ["a stone listed twice", (m) => m.properties.uminas.push(structuredClone(m.properties.uminas[0])), "lists UMINA-2026-CH-05 twice"],
+    ["a group with no total_carats", (m) => delete m.properties.uminas[4].properties.total_carats, "must have property total_carats when property count is present"],
+    ["a stone with no photo", (m) => delete m.properties.uminas[1].main_image, "properties.uminas[1]: main_image is required"],
+    ["a stone type that is a fossil", (m) => (m.properties.uminas[3].properties.stone_type = "ammonite"), '"ammonite" is a fossil'],
+    ["an invoice that is not in documents", (m) => (m.properties.mounting_materials[0].document = "other.pdf"), 'properties.mounting_materials[0].document "other.pdf" is not in documents'],
   ])("rejects an Achala with %s before anything is sent", async (_, change, problem) => {
     achalaEnv();
-    mockDependencies({ topicEvents: stoneEvents });
+    mockDependencies();
     await runScript(writeAchala(change), "--token", "achala");
 
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining(problem));
     expect(calls.order).toEqual([]);
-    expect(calls.mirror).toEqual([]);
     expect(process.exitCode).toBe(1);
   });
 
-  test("a metal from an invoice is fine with the invoice in documents", async () => {
+  test("refuses an achala_id that already has a MINT event", async () => {
     achalaEnv();
-    mockDependencies({ topicEvents: stoneEvents });
-    await runScript(writeAchala((m) => (m.properties.metals[0].source = "invoice"), ["invoice.pdf"]), "--token", "achala", "--dry-run");
+    mockDependencies({ topicEvents: [{ event: "MINT", achala_id: "ACHALA-2026-RI-01", token_id: "0.0.4004", serials: ["2"] }] });
+    await runScript(writeAchala(), "--token", "achala");
 
-    expect(log).toHaveBeenCalledWith("Dry run, nothing sent.");
-    expect(process.exitCode).toBeUndefined();
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("ACHALA-2026-RI-01 is already minted"));
+    expect(calls.order).toEqual([]);
+    expect(process.exitCode).toBe(1);
   });
 
   test("refuses Achala metadata minted as an Umiña, and the other way round, naming --token", async () => {
     mockDependencies();
     await runScript(writeAchala(), "--dry-run");
     expect(console.error).toHaveBeenCalledWith(
-      '   - properties.stone_id must look like UMINA-2026-CH-03, got "ACHALA-2026-RI-01" (an Achala ID: give --token achala)',
+      '   - properties.umina_id must look like UMINA-2026-CH-03, got "ACHALA-2026-RI-01" (an Achala ID: give --token achala)',
     );
 
     jest.resetModules();
@@ -1022,52 +989,59 @@ describe("mintNFT.js", () => {
     mockDependencies();
     await runScript(writeMetadata(), "--token=achala", "--dry-run");
     expect(console.error).toHaveBeenCalledWith(
-      '   - properties.stone_id must look like ACHALA-2026-RI-01, got "UMINA-2026-CH-03" (an Umiña ID: give --token umina)',
+      '   - properties.achala_id must look like ACHALA-2026-RI-01, got "UMINA-2026-CH-03" (an Umiña ID: give --token umina)',
     );
     expect(calls.order).toEqual([]);
   });
 
-  test("an Achala needs ACHALA_TOKEN_ID and TREASURY_ID", async () => {
+  test("an Achala needs ACHALA_TOKEN_ID, and not the Umiña token or the treasury", async () => {
+    delete process.env.UMINA_TOKEN_ID;
     mockDependencies();
     await runScript(writeAchala(), "--token", "achala", "--dry-run");
 
     expect(console.error).toHaveBeenCalledWith("   - ACHALA_TOKEN_ID is not set");
-    expect(console.error).toHaveBeenCalledWith("   - TREASURY_ID is not set");
+    expect(console.error).not.toHaveBeenCalledWith("   - UMINA_TOKEN_ID is not set");
+    expect(console.error).not.toHaveBeenCalledWith("   - TREASURY_ID is not set");
     expect(process.exitCode).toBe(1);
   });
 
-  test("a failed Achala MINT event says its stones are not recorded as mounted", async () => {
+  test("--form --token achala: each stone is a post of its own, with its own photo", async () => {
     achalaEnv();
-    mockDependencies({ topicEvents: stoneEvents, hcsError: new Error("INVALID_SIGNATURE") });
-    await runScript(writeAchala(), "--token", "achala");
-
-    expect(console.error).toHaveBeenCalledWith(
-      "   Without its MINT event the Achala's stones are not recorded as mounted: UMINA-2026-CH-03, UMINA-2026-AU-01.",
-    );
-    expect(process.exitCode).toBe(1);
-  });
-
-  test("--form --token achala sets umina_token_id from UMINA_TOKEN_ID, in the generated file too", async () => {
-    achalaEnv();
-    mockDependencies({ topicEvents: stoneEvents });
+    mockDependencies();
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "achala-form-"));
     fs.writeFileSync(path.join(dir, "front.jpg"), photo);
+    fs.writeFileSync(path.join(dir, "stone.jpg"), photo);
     // A form post of its own: the sample posts live in the git-ignored testnet/ link
+    const stone = {
+      description: "The pendant's stone",
+      umina_id: "UMINA-2026-CH-99",
+      stone_type: "chrysocolla",
+      specimen_form: "worked",
+      hs_code: "7103.99.00.00",
+      jurisdiction: "Peru",
+      legal_uri: "https://umina-achala.pe/",
+      vendor_name: "Umiña Achala",
+      vendor_ruc: "20999887768",
+      mining_concession: "010253815",
+      reinfo_id: "10456789124",
+      attributes: { Weight: "3 carats" },
+      main_image: { file: "stone.jpg", description: "The stone" },
+    };
     const post = {
       description: "Test pendant submitted through the mint form.",
-      stone_id: "ACHALA-2026-PE-99",
+      achala_id: "ACHALA-2026-PE-99",
       piece_type: "pendant",
-      stones: [{ serial: 3, stone_id: "UMINA-2026-CH-03" }],
-      metals: [{ stone_type: "gold", fineness: "18k", weight_g: 2, source: "umina", stone_id: "UMINA-2026-CH-03" }],
-      technique: "Wire wrapping",
+      uminas: [stone],
+      mounting_materials: [{ type: "macramé" }],
+      technique: "Macramé knotting",
       artisan_rna: "RNA-112233",
-      hs_code: "7113.11.00.00",
+      hs_code: "7116.20.00.00",
       jurisdiction: "Peru",
       legal_uri: "https://umina-achala.pe/",
       creator: "Joyería Ejemplo S.A.C.",
       vendor_name: "Joyería Ejemplo S.A.C.",
       vendor_ruc: "20999887768",
-      attributes: { "Chain Length": "45 cm" },
+      attributes: { "Cord Length": "45 cm" },
       main_image: { file: "front.jpg", description: "Front" },
     };
     const file = path.join(dir, "post.json");
@@ -1075,17 +1049,21 @@ describe("mintNFT.js", () => {
     await runScript("--form", file, "--token", "achala", "--out", path.join(dir, "generated"));
 
     const { properties, name } = calls.pin.body.pinataContent;
-    // The stone is the piece's metal here, so it is named as the metal (#38)
-    expect(name).toBe("Pendant in gold · ACHALA-2026-PE-99");
-    expect(properties.umina_token_id).toBe("0.0.2002");
-    expect(properties.stones).toEqual([{ serial: 3, stone_id: "UMINA-2026-CH-03" }]);
+    expect(name).toBe("Pendant, chrysocolla in macramé · ACHALA-2026-PE-99");
+    expect(properties.uminas[0]).toMatchObject({
+      name: "Chrysocolla",
+      description: "The pendant's stone",
+      image: "ipfs://QmFile2",
+      properties: { umina_id: "UMINA-2026-CH-99" },
+      files: [],
+    });
     const generated = JSON.parse(fs.readFileSync(path.join(dir, "generated", "ACHALA-2026-PE-99.json"), "utf8"));
-    expect(generated.properties.umina_token_id).toBe("0.0.2002");
-    expect(calls.order).toEqual(["compliance", "pinFile", "pin", "mint", "hcs"]);
+    expect(generated.properties.uminas[0].main_image.file).toBe(path.join(dir, "stone.jpg"));
+    expect(calls.order).toEqual(["compliance", "pinFile", "pinFile", "pin", "mint", "hcs"]);
     expect(process.exitCode).toBeUndefined();
   });
 
-  test("an Umiña mint records no from_stone_ids and reads no NFT", async () => {
+  test("an Umiña mint records no stones and reads no NFT", async () => {
     mockDependencies();
     await runScript(writeMetadata());
 
