@@ -1,0 +1,65 @@
+{
+  "name": "Gold · UMINA-2026-AU-01",
+  "creator": "Umiña Achala",
+  "description": "Natural gold nugget from artisanal mining in the Arequipa Region, with documented mine-to-market provenance and regulatory compliance (fake data for testing).",
+  "image": "ipfs://QmExampleGoldA1Png",
+  "type": "image/png",
+  "format": "HIP412@2.0.0",
+  "metadata_version": "1.0.0",
+  "properties": {
+    "stone_id": "UMINA-2026-AU-01",
+    "stone_type": "gold",
+    "specimen_form": "natural",
+    "materials": [
+      { "stone_type": "gold", "role": "host", "form": "nugget", "weight_g": 18.4 }
+    ],
+    "hs_code": "7108.12.00.00",
+    "jurisdiction": "Peru",
+    "legal_uri": "https://umina-achala.pe/",
+    "vendor_name": "Umiña Achala",
+    "vendor_ruc": "20999887768",
+    "mining_concession": "010253815",
+    "reinfo_id": "10456789124",
+    "reinfo_status": "Vigente",
+    "cod_reference": "VUCE-ORIGIN-2026-011",
+    "standard_compliance": "DS Nº 014-92-EM",
+    "compliance_proof_hcs": "0.0.123456@1778400000.000000201",
+    "audit_log_uri": "hcs://0.0.987654",
+    "last_regulatory_check": "2026-09-10T12:00:00Z",
+    "vuce_xml_hash": "sha256-0a1b2c3d4e5f...",
+    "sunafil_payroll_verified": true,
+    "census_status": "Finalized",
+    "sinceramiento_timestamp": "2026-09-05T10:15:00Z",
+    "export_status": { "is_exported": false, "export_timestamp": null, "export_permit_id": "VUCE-2026-EXP-201" },
+    "store_receipt_hash": "sha256-1b2c3d4e5f6a...",
+    "sinceramiento_status": "Verified (Georeferenced)",
+    "inei_census_id": "INEI-2026-MAPE-9102",
+    "hcs_compliance_topic": "0.0.987654"
+  },
+  "files": [
+    {
+      "uri": "ipfs://QmExampleGoldA3DModelGlb",
+      "type": "model/gltf-binary",
+      "metadata": { "description": "3D model, estimated from one image (sample)" }
+    },
+    { "uri": "ipfs://QmExampleGoldAStoreReceiptPdf", "type": "application/pdf", "metadata": { "description": "Store receipt (sample, fake)" } },
+    {
+      "uri": "ipfs://QmExampleGoldAMiningPermitPdf",
+      "type": "application/pdf",
+      "metadata": { "description": "Mining concession and extraction permit (sample, fake)" }
+    }
+  ],
+  "attributes": [
+    { "trait_type": "Stone Type", "value": "Gold" },
+    { "trait_type": "Materials", "value": "Gold (nugget)" },
+    { "trait_type": "Form", "value": "Natural" },
+    { "trait_type": "HS Code", "value": "7108.12.00.00" },
+    { "trait_type": "Weight", "value": "18.4 g" },
+    { "trait_type": "Fineness", "value": "22k (about 92% gold)" },
+    { "trait_type": "Grading", "value": "Collector Grade" },
+    { "trait_type": "Date Mined", "value": "2026-09-02" },
+    { "trait_type": "Mining Concession", "value": "010253815" },
+    { "trait_type": "Legal Status", "value": "Documented Origin" },
+    { "trait_type": "Verification Level", "value": "Full 2026 Compliance (Mine-to-Market)" }
+  ]
+}

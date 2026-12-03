@@ -1,0 +1,340 @@
+{
+  "name": "Bracelet, chrysocolla, gold, opal and rhodonite in macramé · ACHALA-2026-BR-01",
+  "creator": "Joyería Ejemplo S.A.C.",
+  "description": "Macramé bracelet with a documented chrysocolla cabochon, a documented gold nugget, a certified opal, a documented rhodonite and 12 documented chrysocolla accent stones, knotted into a macramé cord (fake data for testing).",
+  "image": "ipfs://QmExampleChrysocollaA1Png",
+  "type": "image/png",
+  "format": "HIP412@2.0.0",
+  "metadata_version": "1.0.0",
+  "properties": {
+    "achala_id": "ACHALA-2026-BR-01",
+    "piece_type": "bracelet",
+    "uminas": [
+      {
+        "name": "Chrysocolla",
+        "description": "Chrysocolla cabochon, the bracelet's center stone.",
+        "image": "ipfs://QmExampleChrysocollaA1Png",
+        "type": "image/png",
+        "properties": {
+          "stone_id": "UMINA-2026-CH-07",
+          "stone_type": "chrysocolla",
+          "specimen_form": "worked",
+          "hs_code": "7103.99.00.00",
+          "jurisdiction": "Peru",
+          "legal_uri": "https://umina-achala.pe/",
+          "vendor_name": "Umiña Achala",
+          "vendor_ruc": "20999887768",
+          "mining_concession": "010253815",
+          "reinfo_id": "10456789124",
+          "reinfo_status": "Vigente",
+          "cod_reference": "VUCE-ORIGIN-2026-003",
+          "standard_compliance": "DS Nº 014-92-EM",
+          "compliance_proof_hcs": "0.0.123456@1778400000.000000122",
+          "audit_log_uri": "hcs://0.0.987654",
+          "last_regulatory_check": "2026-05-10T12:00:00Z",
+          "vuce_xml_hash": "sha256-abc123def456...",
+          "sunafil_payroll_verified": true,
+          "census_status": "Finalized",
+          "sinceramiento_timestamp": "2026-05-20T09:45:00Z",
+          "store_receipt_hash": "sha256-abc123def456...",
+          "sinceramiento_status": "Verified (Georeferenced)",
+          "inei_census_id": "INEI-2026-MAPE-8823",
+          "hcs_compliance_topic": "0.0.987654",
+          "cut_by_id": "ARTISAN-567"
+        },
+        "files": [
+          {
+            "uri": "ipfs://QmExampleChrysocollaA2Png",
+            "type": "image/png",
+            "checksum": "de1f2a63c6ad1ac80b8ca8bd6673ea3427d14816f4e2c94da6bf25d855b2106f",
+            "metadata": { "description": "View 2 of 3, turned 120°" }
+          },
+          {
+            "uri": "ipfs://QmExampleChrysocollaA3Png",
+            "type": "image/png",
+            "checksum": "ce101a41f19aaaae56bf9b23a9f2d5f740d57138ff9a61cbe78e8fe57ef54a6b",
+            "metadata": { "description": "View 3 of 3, turned 240°" }
+          },
+          {
+            "uri": "ipfs://QmExampleChrysocollaAStoreReceiptPdf",
+            "type": "application/pdf",
+            "metadata": { "description": "Store receipt (sample, fake)" }
+          },
+          {
+            "uri": "ipfs://QmExampleChrysocollaAMiningPermitPdf",
+            "type": "application/pdf",
+            "metadata": { "description": "Mining concession and extraction permit (sample, fake)" }
+          }
+        ],
+        "attributes": [
+          { "trait_type": "Stone Type", "value": "Chrysocolla" },
+          { "trait_type": "Form", "value": "Worked" },
+          { "trait_type": "HS Code", "value": "7103.99.00.00" },
+          { "trait_type": "Weight", "value": "8.7 carats" },
+          { "trait_type": "Grading", "value": "Collector Grade" },
+          { "trait_type": "Date Mined", "value": "2026-02-14" },
+          { "trait_type": "Stone Cut", "value": "Cabochon" },
+          { "trait_type": "Mining Concession", "value": "010253815" },
+          { "trait_type": "Legal Status", "value": "Documented Origin & Artisan Transformation" },
+          { "trait_type": "Verification Level", "value": "Full 2026 Compliance (Mine-to-Artisan)" }
+        ]
+      },
+      {
+        "name": "Gold",
+        "description": "Natural gold nugget from artisanal mining in Arequipa, set beside the center stone.",
+        "image": "ipfs://QmExampleGoldA1Png",
+        "type": "image/png",
+        "properties": {
+          "stone_id": "UMINA-2026-AU-03",
+          "stone_type": "gold",
+          "specimen_form": "natural",
+          "materials": [
+            { "stone_type": "gold", "role": "host", "form": "nugget", "weight_g": 2.1 }
+          ],
+          "hs_code": "7108.12.00.00",
+          "jurisdiction": "Peru",
+          "legal_uri": "https://umina-achala.pe/",
+          "vendor_name": "Umiña Achala",
+          "vendor_ruc": "20999887768",
+          "mining_concession": "010253815",
+          "reinfo_id": "10456789124",
+          "reinfo_status": "Vigente",
+          "cod_reference": "VUCE-ORIGIN-2026-011",
+          "standard_compliance": "DS Nº 014-92-EM",
+          "compliance_proof_hcs": "0.0.123456@1778400000.000000123",
+          "audit_log_uri": "hcs://0.0.987654",
+          "last_regulatory_check": "2026-09-10T12:00:00Z",
+          "vuce_xml_hash": "sha256-0a1b2c3d4e5f...",
+          "sunafil_payroll_verified": true,
+          "census_status": "Finalized",
+          "sinceramiento_timestamp": "2026-09-05T10:15:00Z",
+          "store_receipt_hash": "sha256-1b2c3d4e5f6a...",
+          "sinceramiento_status": "Verified (Georeferenced)",
+          "inei_census_id": "INEI-2026-MAPE-9102",
+          "hcs_compliance_topic": "0.0.987654"
+        },
+        "files": [
+          { "uri": "ipfs://QmExampleGoldAStoreReceiptPdf", "type": "application/pdf", "metadata": { "description": "Store receipt (sample, fake)" } },
+          {
+            "uri": "ipfs://QmExampleGoldAMiningPermitPdf",
+            "type": "application/pdf",
+            "metadata": { "description": "Mining concession and extraction permit (sample, fake)" }
+          }
+        ],
+        "attributes": [
+          { "trait_type": "Stone Type", "value": "Gold" },
+          { "trait_type": "Form", "value": "Natural" },
+          { "trait_type": "Weight", "value": "2.1 g" },
+          { "trait_type": "Fineness", "value": "22k (about 92% gold)" },
+          { "trait_type": "Date Mined", "value": "2026-09-02" }
+        ]
+      },
+      {
+        "name": "Opal",
+        "description": "Andean blue opal cabochon with orange matrix, from Arequipa, set left of the center stone.",
+        "image": "ipfs://QmExampleOpalA1Png",
+        "type": "image/png",
+        "properties": {
+          "stone_id": "UMINA-2026-OP-02",
+          "stone_type": "opal",
+          "specimen_form": "worked",
+          "hs_code": "7103.99.00.00",
+          "jurisdiction": "Peru",
+          "legal_uri": "https://umina-achala.pe/",
+          "vendor_name": "Umiña Achala",
+          "vendor_ruc": "20999887768",
+          "mining_concession": "010253815",
+          "reinfo_id": "10456789124",
+          "reinfo_status": "Vigente",
+          "certifications": [
+            {
+              "issuer": "Sample Gem Lab",
+              "report_no": "SGL-2026-00121",
+              "date": "2026-11-17",
+              "verify_url": "https://example.org/verify/SGL-2026-00121",
+              "covers": ["type"],
+              "identification": "Natural opal, Andean blue (common opal), with matrix",
+              "document": "ipfs://QmExampleOpalALabReportPdf"
+            },
+            {
+              "issuer": "Sample Grading Service",
+              "report_no": "SGS-2026-0045",
+              "date": "2026-11-18",
+              "covers": ["quality"],
+              "grade": "A",
+              "document": "ipfs://QmExampleOpalAGradingReportPdf"
+            }
+          ],
+          "cod_reference": "VUCE-ORIGIN-2026-007",
+          "standard_compliance": "DS Nº 014-92-EM",
+          "compliance_proof_hcs": "0.0.123456@1778400000.000000124",
+          "audit_log_uri": "hcs://0.0.987654",
+          "last_regulatory_check": "2026-06-01T12:00:00Z",
+          "vuce_xml_hash": "sha256-2c3d4e5f6a7b...",
+          "sunafil_payroll_verified": true,
+          "census_status": "Finalized",
+          "sinceramiento_timestamp": "2026-05-28T08:30:00Z",
+          "store_receipt_hash": "sha256-3d4e5f6a7b8c...",
+          "sinceramiento_status": "Verified (Georeferenced)",
+          "inei_census_id": "INEI-2026-MAPE-8890",
+          "hcs_compliance_topic": "0.0.987654",
+          "cut_by_id": "ARTISAN-567"
+        },
+        "files": [
+          {
+            "uri": "ipfs://QmExampleOpalALabReportPdf",
+            "type": "application/pdf",
+            "metadata": { "description": "Gem lab report: identification (sample, fake)" }
+          },
+          {
+            "uri": "ipfs://QmExampleOpalAGradingReportPdf",
+            "type": "application/pdf",
+            "metadata": { "description": "Grading report from a second lab (sample, fake)" }
+          },
+          { "uri": "ipfs://QmExampleOpalAStoreReceiptPdf", "type": "application/pdf", "metadata": { "description": "Store receipt (sample, fake)" } },
+          {
+            "uri": "ipfs://QmExampleOpalAMiningPermitPdf",
+            "type": "application/pdf",
+            "metadata": { "description": "Mining concession and extraction permit (sample, fake)" }
+          }
+        ],
+        "attributes": [
+          { "trait_type": "Stone Type", "value": "Opal" },
+          { "trait_type": "Form", "value": "Worked" },
+          { "trait_type": "Weight", "value": "1.2 carats" },
+          { "trait_type": "Grading", "value": "Collector Grade" },
+          { "trait_type": "Certified by", "value": "Sample Gem Lab, Sample Grading Service" },
+          { "trait_type": "Certified grade", "value": "A (Sample Grading Service)" },
+          { "trait_type": "Date Mined", "value": "2026-05-21" },
+          { "trait_type": "Stone Cut", "value": "Cabochon" }
+        ]
+      },
+      {
+        "name": "Rhodonite",
+        "description": "Pink rhodonite cabochon with black manganese oxide specks, from Junín, set right of the center stone.",
+        "image": "ipfs://QmExampleRhodoniteA1Png",
+        "type": "image/png",
+        "properties": {
+          "stone_id": "UMINA-2026-RH-02",
+          "stone_type": "rhodonite",
+          "specimen_form": "worked",
+          "hs_code": "7103.99.00.00",
+          "jurisdiction": "Peru",
+          "legal_uri": "https://umina-achala.pe/",
+          "vendor_name": "Umiña Achala",
+          "vendor_ruc": "20999887768",
+          "mining_concession": "010253815",
+          "reinfo_id": "10456789124",
+          "reinfo_status": "Vigente",
+          "cod_reference": "VUCE-ORIGIN-2026-008",
+          "standard_compliance": "DS Nº 014-92-EM",
+          "compliance_proof_hcs": "0.0.123456@1778400000.000000125",
+          "audit_log_uri": "hcs://0.0.987654",
+          "last_regulatory_check": "2026-06-20T12:00:00Z",
+          "vuce_xml_hash": "sha256-4e5f6a7b8c9d...",
+          "sunafil_payroll_verified": true,
+          "census_status": "Finalized",
+          "sinceramiento_timestamp": "2026-06-15T14:00:00Z",
+          "store_receipt_hash": "sha256-5f6a7b8c9d0e...",
+          "sinceramiento_status": "Verified (Georeferenced)",
+          "inei_census_id": "INEI-2026-MAPE-8911",
+          "hcs_compliance_topic": "0.0.987654",
+          "cut_by_id": "ARTISAN-567"
+        },
+        "files": [
+          { "uri": "ipfs://QmExampleRhodoniteAStoreReceiptPdf", "type": "application/pdf", "metadata": { "description": "Store receipt (sample, fake)" } },
+          {
+            "uri": "ipfs://QmExampleRhodoniteAMiningPermitPdf",
+            "type": "application/pdf",
+            "metadata": { "description": "Mining concession and extraction permit (sample, fake)" }
+          }
+        ],
+        "attributes": [
+          { "trait_type": "Stone Type", "value": "Rhodonite" },
+          { "trait_type": "Form", "value": "Worked" },
+          { "trait_type": "Weight", "value": "0.9 carats" },
+          { "trait_type": "Grading", "value": "Collector Grade" },
+          { "trait_type": "Date Mined", "value": "2026-06-12" },
+          { "trait_type": "Stone Cut", "value": "Cabochon" }
+        ]
+      },
+      {
+        "name": "Chrysocolla × 12",
+        "description": "12 small chrysocolla cabochons set around the center stone (accent stones, one lot).",
+        "image": "ipfs://QmExampleChrysocollaB1Png",
+        "type": "image/png",
+        "properties": {
+          "stone_id": "UMINA-2026-CH-08",
+          "stone_type": "chrysocolla",
+          "specimen_form": "worked",
+          "count": 12,
+          "total_carats": 1.8,
+          "hs_code": "7103.99.00.00",
+          "jurisdiction": "Peru",
+          "legal_uri": "https://umina-achala.pe/",
+          "vendor_name": "Umiña Achala",
+          "vendor_ruc": "20999887768",
+          "mining_concession": "010253815",
+          "reinfo_id": "10456789124",
+          "reinfo_status": "Vigente",
+          "cod_reference": "VUCE-ORIGIN-2026-004",
+          "standard_compliance": "DS Nº 014-92-EM",
+          "compliance_proof_hcs": "0.0.123456@1778400000.000000126",
+          "audit_log_uri": "hcs://0.0.987654",
+          "last_regulatory_check": "2026-05-10T12:00:00Z",
+          "vuce_xml_hash": "sha256-6a7b8c9d0e1f...",
+          "sunafil_payroll_verified": true,
+          "census_status": "Finalized",
+          "sinceramiento_timestamp": "2026-05-20T09:45:00Z",
+          "store_receipt_hash": "sha256-7b8c9d0e1f2a...",
+          "sinceramiento_status": "Verified (Georeferenced)",
+          "inei_census_id": "INEI-2026-MAPE-8823",
+          "hcs_compliance_topic": "0.0.987654",
+          "cut_by_id": "ARTISAN-567"
+        },
+        "files": [
+          {
+            "uri": "ipfs://QmExampleChrysocollaBStoreReceiptPdf",
+            "type": "application/pdf",
+            "metadata": { "description": "Store receipt for the lot (sample, fake)" }
+          },
+          {
+            "uri": "ipfs://QmExampleChrysocollaBMiningPermitPdf",
+            "type": "application/pdf",
+            "metadata": { "description": "Mining concession and extraction permit (sample, fake)" }
+          }
+        ],
+        "attributes": [
+          { "trait_type": "Stone Type", "value": "Chrysocolla" },
+          { "trait_type": "Form", "value": "Worked" },
+          { "trait_type": "Count", "value": "12" },
+          { "trait_type": "Total Weight", "value": "1.8 carats" },
+          { "trait_type": "Stone Cut", "value": "Round cabochon, 2 mm" },
+          { "trait_type": "Date Mined", "value": "2026-02-14" }
+        ]
+      }
+    ],
+    "mounting_materials": [
+      { "type": "macramé" }
+    ],
+    "technique": "Macramé knotting",
+    "artisan_rna": "RNA-112233",
+    "hs_code": "7116.20.00.00",
+    "jurisdiction": "Peru",
+    "legal_uri": "https://umina-achala.pe/",
+    "vendor_name": "Joyería Ejemplo S.A.C.",
+    "vendor_ruc": "20999887768",
+    "compliance_proof_hcs": "0.0.123456@1778400000.000000120",
+    "audit_log_uri": "hcs://0.0.987654",
+    "hcs_compliance_topic": "0.0.987654",
+    "export_status": { "is_exported": false, "export_timestamp": null, "export_permit_id": "VUCE-2026-EXP-120" }
+  },
+  "files": [],
+  "attributes": [
+    { "trait_type": "Piece Type", "value": "Bracelet" },
+    { "trait_type": "Mounting", "value": "Macramé" },
+    { "trait_type": "Stones", "value": "Chrysocolla, Gold, Opal, Rhodonite, Chrysocolla × 12" },
+    { "trait_type": "Artisan", "value": "RNA-112233" },
+    { "trait_type": "Length", "value": "18 cm, adjustable" }
+  ]
+}
