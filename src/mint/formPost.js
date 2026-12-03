@@ -15,6 +15,7 @@
 
 import fs from "fs";
 import path from "path";
+import { itemIdOf } from "../token/lib.js";
 
 const RESERVED = ["name", "description", "creator", "attributes", "main_image", "images", "documents"];
 
@@ -75,14 +76,14 @@ export function metadataFromForm(form, template, baseDir) {
   return prune(filled);
 }
 
-/** Writes the generated metadata to <outDir>/<stone_id>.json and returns the path. */
+/** Writes the generated metadata to <outDir>/<umina_id or achala_id>.json and returns the path. */
 export function writeGeneratedMetadata(metadata, outDir) {
-  const stoneId = metadata.properties?.stone_id;
-  if (typeof stoneId !== "string" || !/^[\w.-]+$/.test(stoneId)) {
-    throw new Error(`cannot name the metadata file: stone_id is "${stoneId}"`);
+  const id = itemIdOf(metadata.properties);
+  if (typeof id !== "string" || !/^[\w.-]+$/.test(id)) {
+    throw new Error(`cannot name the metadata file: the umina_id or achala_id is "${id}"`);
   }
   fs.mkdirSync(outDir, { recursive: true });
-  const file = path.join(outDir, `${stoneId}.json`);
+  const file = path.join(outDir, `${id}.json`);
   fs.writeFileSync(file, JSON.stringify(metadata, null, 2) + "\n");
   return file;
 }

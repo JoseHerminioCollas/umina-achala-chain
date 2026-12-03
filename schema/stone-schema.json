@@ -1,0 +1,117 @@
+{
+  "$id": "stone-schema.json",
+  "title": "Umiña stone properties",
+  "description": "The properties of one stone: a stand-alone Umiña's properties, and each entry of an Achala's uminas (umina-achala/umina-achala-web#144). A group of small stones of one type is one entry with count and total_carats.",
+  "type": "object",
+  "required": ["umina_id", "stone_type", "specimen_form", "hs_code", "jurisdiction", "legal_uri", "vendor_name", "vendor_ruc", "mining_concession", "reinfo_id"],
+  "properties": {
+    "umina_id": {
+      "type": "string",
+      "pattern": "^UMINA-\\d{4}-[A-Z]{2}-\\d{2,}$",
+      "description": "The stone's ID, UMINA-YYYY-XX-NN, for example UMINA-2026-CH-03 (XX: the stone type code); the same in a stand-alone Umiña and in an Achala's uminas"
+    },
+    "stone_type": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "An id from schema/stone-types.json; metadataValidator.js checks it is in the list, not deprecated and not a fossil (umina-achala-chain#14)"
+    },
+    "materials": {
+      "type": "array",
+      "minItems": 1,
+      "description": "For a specimen of several materials, one entry per material, e.g. quartz (host) with gold (inclusion). Each stone_type is an id from schema/stone-types.json.",
+      "items": {
+        "type": "object",
+        "required": ["stone_type", "role"],
+        "additionalProperties": false,
+        "properties": {
+          "stone_type": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+          "role": { "type": "string", "enum": ["host", "inclusion"] },
+          "form": { "type": "string", "enum": ["crystal", "leaf", "wire", "nugget"] },
+          "weight_g": { "type": "number", "exclusiveMinimum": 0 }
+        }
+      }
+    },
+    "specimen_form": { "type": "string", "enum": ["natural", "worked", "crafted"] },
+    "count": { "type": "integer", "minimum": 2, "description": "A group of small stones of one type listed as one entry (e.g. accent stones in an Achala): how many. Given with total_carats." },
+    "total_carats": { "type": "number", "exclusiveMinimum": 0, "description": "A group: the weight of all its stones together, in carats. Given with count." },
+    "hs_code": { "type": "string" },
+    "jurisdiction": { "type": "string" },
+    "legal_uri": { "type": "string", "format": "uri" },
+    "vendor_name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Name of the seller: the merchant who owns the item, or Umiña Achala for its own items. Public and permanent (umina-achala-web#90, umina-achala-chain#31)"
+    },
+    "vendor_ruc": {
+      "type": "string",
+      "pattern": "^(10|15|17|20)\\d{9}$",
+      "description": "11-digit SUNAT RUC; metadataValidator.js also checks its check digit (umina-achala-chain#5)"
+    },
+    "mining_concession": {
+      "type": "string",
+      "pattern": "^\\d{9}$",
+      "description": "INGEMMET Código Único of the mining concession, 9 digits, e.g. 010253815 (umina-achala-chain#5)"
+    },
+    "reinfo_id": {
+      "type": "string",
+      "pattern": "^(10|15|17|20)\\d{9}$",
+      "description": "REINFO is tracked by the miner's RUC: 11 digits; metadataValidator.js also checks its check digit (umina-achala-chain#5)"
+    },
+    "reinfo_status": { "type": "string", "description": "REINFO status at mint. Later changes are HCS events (umina-achala-chain#10), since metadata is immutable." },
+    "certifications": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Third-party certificates of the stone's type and/or quality, one per certificate (umina-achala-chain#38). metadataValidator.js checks a certificate of type names the stone_type; the mint checks each document is one of the post's documents and sets its ipfs:// URI.",
+      "items": {
+        "type": "object",
+        "required": ["issuer", "report_no", "date", "covers", "document"],
+        "additionalProperties": false,
+        "properties": {
+          "issuer": { "type": "string", "minLength": 1 },
+          "report_no": { "type": "string", "minLength": 1 },
+          "date": { "type": "string", "format": "date" },
+          "verify_url": { "type": "string", "format": "uri" },
+          "covers": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "enum": ["type", "quality"] }
+          },
+          "identification": { "type": "string", "minLength": 1, "description": "The certifier's wording of what the stone is; required when covers includes type" },
+          "grade": { "type": "string", "minLength": 1, "description": "The certifier's grade, shown beside UA's own Grading; required when covers includes quality" },
+          "document": { "type": "string", "pattern": "^ipfs://.*", "description": "The pinned report, one of the post's documents" }
+        },
+        "allOf": [
+          { "if": { "properties": { "covers": { "type": "array", "contains": { "const": "type" } } } }, "then": { "required": ["identification"] } },
+          { "if": { "properties": { "covers": { "type": "array", "contains": { "const": "quality" } } } }, "then": { "required": ["grade"] } }
+        ]
+      }
+    },
+    "cod_reference": { "type": "string" },
+    "standard_compliance": { "type": "string" },
+    "compliance_proof_hcs": { "type": "string", "description": "Transaction ID of the COMPLIANCE event posted to the provenance topic before the metadata was pinned (set by the mint script)" },
+    "audit_log_uri": { "type": "string" },
+    "last_regulatory_check": { "type": "string", "format": "date-time", "description": "Last regulatory check before mint. Later checks are HCS events." },
+    "vuce_xml_hash": { "type": "string" },
+    "sunafil_payroll_verified": { "type": "boolean" },
+    "census_status": { "type": "string" },
+    "sinceramiento_timestamp": { "type": "string", "format": "date-time" },
+    "export_status": {
+      "type": "object",
+      "description": "Export state at mint. Export and custody after mint are HCS events (EXPORT, TRANSFER, DELIVERED), since metadata is immutable; current_location is no longer part of it (umina-achala-chain#14).",
+      "required": ["is_exported", "export_permit_id"],
+      "additionalProperties": false,
+      "properties": {
+        "is_exported": { "type": "boolean" },
+        "export_timestamp": { "type": ["string", "null"], "format": "date-time" },
+        "export_permit_id": { "type": "string" }
+      }
+    },
+    "store_receipt_hash": { "type": "string" },
+    "sinceramiento_status": { "type": "string", "description": "Sinceramiento status at mint. Later changes are HCS events." },
+    "inei_census_id": { "type": "string" },
+    "hcs_compliance_topic": { "type": "string" },
+    "cut_by_id": { "type": "string", "description": "The artisan who cut or worked the stone" }
+  },
+  "dependencies": { "count": ["total_carats"], "total_carats": ["count"] }
+}

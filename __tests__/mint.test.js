@@ -5,7 +5,7 @@ import os from "os";
 import path from "path";
 import {
   buildMetadata,
-  checkStoneId,
+  checkItemId,
   collectDocuments,
   collectImages,
   missingAssets,
@@ -75,9 +75,9 @@ describe("validateMintEnv", () => {
   });
 });
 
-describe("checkStoneId", () => {
+describe("checkItemId", () => {
   test.each(["UMINA-2026-CH-03", "UMINA-2027-QZ-120"])("accepts %s", (id) => {
-    expect(checkStoneId(id)).toBeNull();
+    expect(checkItemId({ umina_id: id })).toBeNull();
   });
 
   test.each([
@@ -88,7 +88,13 @@ describe("checkStoneId", () => {
     "",
     undefined,
   ])("rejects %s", (id) => {
-    expect(checkStoneId(id)).toMatch(/must look like UMINA-2026-CH-03/);
+    expect(checkItemId({ umina_id: id })).toMatch(/must look like UMINA-2026-CH-03/);
+  });
+
+  test("refuses the old stone_id field (umina-achala/umina-achala-web#144)", () => {
+    expect(checkItemId({ stone_id: "UMINA-2026-CH-03" })).toBe(
+      'properties.umina_id must look like UMINA-2026-CH-03, got "undefined"',
+    );
   });
 });
 
@@ -281,11 +287,13 @@ describe("minting an Achala (umina-achala-chain#16)", () => {
     ).toEqual(["UMINA_TOKEN_ID is not set"]);
   });
 
-  test("checkStoneId follows the class and names the other one", () => {
-    expect(checkStoneId("ACHALA-2026-RI-01", "achala")).toBeNull();
-    expect(checkStoneId("ACHALA-2026-RI-01")).toContain("give --token achala");
-    expect(checkStoneId("UMINA-2026-CH-03", "achala")).toContain("give --token umina");
-    expect(checkStoneId("RING-1", "achala")).toBe('properties.stone_id must look like ACHALA-2026-RI-01, got "RING-1"');
+  test("checkItemId follows the class and names the other one", () => {
+    expect(checkItemId({ achala_id: "ACHALA-2026-RI-01" }, "achala")).toBeNull();
+    expect(checkItemId({ achala_id: "ACHALA-2026-RI-01" })).toContain("give --token achala");
+    expect(checkItemId({ umina_id: "UMINA-2026-CH-03" }, "achala")).toContain("give --token umina");
+    expect(checkItemId({ achala_id: "RING-1" }, "achala")).toBe(
+      'properties.achala_id must look like ACHALA-2026-RI-01, got "RING-1"',
+    );
   });
 
   test("withUminaTokenId sets umina_token_id only when it is absent", () => {

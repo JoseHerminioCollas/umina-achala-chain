@@ -46,6 +46,25 @@ export function documentProblems(properties, documents, baseDir) {
   return { problems, certifications: list(properties).length ? certifications : undefined };
 }
 
+/**
+ * For built or pinned metadata: each certificate whose document is a pinned
+ * ipfs:// URI that is not one of the record's own files (an Umiña's, or a
+ * stone's in an Achala). Placeholders (ipfs://pending) are not checked.
+ * @param {object} properties
+ * @param {Array<{ uri: string }>} files
+ */
+export function certificateFileProblems(properties, files = []) {
+  const uris = new Set(files.map((f) => f?.uri));
+  const problems = [];
+  list(properties).forEach((c, i) => {
+    const uri = c?.document;
+    if (typeof uri === "string" && uri.startsWith("ipfs://") && uri !== "ipfs://pending" && !uris.has(uri)) {
+      problems.push(`properties.certifications[${i}].document ${uri} is not one of the files`);
+    }
+  });
+  return problems;
+}
+
 const fold = (text) =>
   String(text)
     .normalize("NFD")

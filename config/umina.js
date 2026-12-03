@@ -15,9 +15,10 @@ export default {
   /** The env variable that holds the token ID. */
   envVar: "UMINA_TOKEN_ID",
   /**
-   * properties.stone_id is <idPrefix>-YYYY-XX-NN, XX the stone type code:
-   * UMINA-2026-CH-03 is the third chrysocolla of 2026.
+   * The ID field, properties.umina_id, is <idPrefix>-YYYY-XX-NN, XX the
+   * stone type code: UMINA-2026-CH-03 is the third chrysocolla of 2026.
    */
+  idField: "umina_id",
   idPrefix: "UMINA",
   idExample: "UMINA-2026-CH-03",
   /** The HIP-412 metadata schema (schema/hip412-umina-schema.json). */

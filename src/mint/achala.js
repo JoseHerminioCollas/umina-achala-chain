@@ -1,28 +1,28 @@
 /**
  * @file mint/achala.js
- * @description What minting an Achala needs beyond an Umiña mint
- * (umina-achala-chain#16). An Achala is a piece of jewelry made of one or
- * more Umiña NFTs, listed in properties.stones. The Achala's own HCS events
- * record its stones; the stones get no events of their own: the Achala's
- * MINT event lists them (from_stone_ids), which mounts them, and when the
- * piece is taken apart its Achala NFT is burned (adminToken.js burn or wipe
- * --token achala), whose BURN event unmounts them. The Umiña NFTs are never
- * burned with it, and a stone whose Achala was burned can be mounted again.
- * The buyer of an Achala gets it and each Umiña in it.
+ * @description What an Achala needs beyond an Umiña. An Achala is a piece of
+ * jewelry, one NFT that carries its stones in full in properties.uminas
+ * (umina-achala/umina-achala-web#144): each stone is a record shaped like a
+ * stand-alone Umiña, not an NFT of its own, and a group of small stones of
+ * one type is one record with count and total_carats. mounting_materials
+ * (gold, silver, macramé, ...) are free text. The buyer gets one NFT.
  *
- * A stone can be gold: a gold nugget is a stone, so it can be an Umiña, and
- * a gold piece is either an Umiña itself or an Achala made of a gold Umiña.
- * properties.metals says where the gold or silver of a piece comes from:
- * one of its Umiña stones (source "umina") or an invoice in documents
- * (source "invoice").
+ * Here now: the checks the schema cannot express (achalaProblems), the
+ * attributes (withAchalaAttributes, withStoneAttributes) and the name.
+ * Still in the old model, where the stones were Umiña NFTs moved with the
+ * piece, until the mint, sale and transfer step of #144: the mint steps'
+ * fill, inputProblems, checkLedger, complianceFields and mintFields, and the
+ * ledger and sale helpers (mountedStones, stoneLedgerProblems,
+ * achalaSalePlan, ...).
  */
 
-import { STONE_TYPES, stoneTypeProblem } from "./stoneTypes.js";
+import { GENERATED_TRAITS, STONE_TYPES } from "./stoneTypes.js";
 import { nftInfo } from "../mirror.js";
-import { achalaName } from "./names.js";
+import { achalaName, stoneName } from "./names.js";
+import { mintSteps as uminaSteps } from "./umina.js";
 
 /** Attribute names the mint script writes for an Achala. */
-const ACHALA_TRAITS = ["Piece Type", "Metal", "Stones", "Artisan"];
+const ACHALA_TRAITS = ["Piece Type", "Mounting", "Metal", "Stones", "Artisan"];
 
 export const PIECE_NAMES = {
   ring: "Ring",
@@ -50,40 +50,30 @@ export function uminaTokenProblem(properties, uminaTokenId) {
   return `properties.umina_token_id ${properties.umina_token_id} is not the Umiña token ${uminaTokenId} (UMINA_TOKEN_ID)`;
 }
 
+const pinned = (uri) => typeof uri === "string" && uri.startsWith("ipfs://") && uri !== "ipfs://pending";
+
 /**
  * The checks on an Achala's properties that the schema cannot express, as
- * messages: each stone listed once; each metal a metal from the stone types
- * list; a metal from an Umiña names one of the piece's stones; a metal from
- * an invoice needs a document in files.
+ * messages (umina-achala/umina-achala-web#144): each stone of uminas listed
+ * once by its umina_id; a mounting material's document is one of the
+ * Achala's files. Each stone's own checks (stone type, certificates, RUC)
+ * are run by metadataValidator.js, as for an Umiña.
  * @param {object} properties
- * @param {Array<{ type: string }>} files the files of the built metadata
+ * @param {Array<{ uri: string }>} files the Achala's files
  */
-export function achalaProblems(properties = {}, files = [], types = STONE_TYPES) {
+export function achalaProblems(properties = {}, files = []) {
   const problems = [];
-  const stones = Array.isArray(properties.stones) ? properties.stones : [];
   const seen = new Set();
-  stones.forEach((s, i) => {
-    for (const key of [`serial ${s?.serial}`, s?.stone_id]) {
-      if (seen.has(key)) problems.push(`properties.stones[${i}] lists ${key} twice`);
-      seen.add(key);
-    }
+  (Array.isArray(properties.uminas) ? properties.uminas : []).forEach((stone, i) => {
+    const id = stone?.properties?.umina_id;
+    if (typeof id !== "string") return;
+    if (seen.has(id)) problems.push(`properties.uminas[${i}] lists ${id} twice`);
+    seen.add(id);
   });
-  const stoneIds = new Set(stones.map((s) => s?.stone_id));
-  const hasDocument = files.some((f) => !String(f?.type).startsWith("image/"));
-  (Array.isArray(properties.metals) ? properties.metals : []).forEach((m, i) => {
-    const where = `properties.metals[${i}]`;
-    if (typeof m?.stone_type === "string") {
-      const p = stoneTypeProblem(m.stone_type, `${where}.stone_type`, types);
-      if (p) problems.push(p);
-      else if (types.get(m.stone_type).kind !== "metal") {
-        problems.push(`${where}.stone_type "${m.stone_type}" is not a metal`);
-      }
-    }
-    if (m?.source === "umina" && !stoneIds.has(m.stone_id)) {
-      problems.push(`${where} comes from an Umiña, so its stone_id must be one of properties.stones`);
-    }
-    if (m?.source === "invoice" && !hasDocument) {
-      problems.push(`${where} comes from an invoice, so add the invoice to documents`);
+  const uris = new Set(files.map((f) => f?.uri));
+  (Array.isArray(properties.mounting_materials) ? properties.mounting_materials : []).forEach((m, i) => {
+    if (pinned(m?.document) && !uris.has(m.document)) {
+      problems.push(`properties.mounting_materials[${i}].document ${m.document} is not one of the Achala's files`);
     }
   });
   return problems;
@@ -171,35 +161,58 @@ export function stoneTypesFromEvents(events, stones) {
 }
 
 /**
- * Returns the metadata's attributes with Piece Type, Metal, Stones and
- * Artisan written from its properties, replacing any hand-written ones.
- * Stones uses each stone's type name where it is known (stoneTypeById, from
- * stoneTypesFromEvents), otherwise its stone_id.
+ * Returns the metadata's attributes with Piece Type, Mounting, Stones and
+ * Artisan written from its properties, replacing any hand-written ones (and
+ * the Metal of earlier pieces). Mounting is each material with its
+ * fineness, "Gold 18k"; Stones is each stone's name, "Opal" or
+ * "Chrysocolla × 12".
  */
-export function withAchalaAttributes(metadata, stoneTypeById = new Map(), types = STONE_TYPES) {
+export function withAchalaAttributes(metadata, types = STONE_TYPES) {
   const { properties = {} } = metadata;
-  const typeName = (id) => types.get(id)?.name.en ?? id;
   const generated = [];
   if (PIECE_NAMES[properties.piece_type]) {
     generated.push({ trait_type: "Piece Type", value: PIECE_NAMES[properties.piece_type] });
   }
-  if (Array.isArray(properties.metals) && properties.metals.length) {
+  const materials = Array.isArray(properties.mounting_materials) ? properties.mounting_materials : [];
+  if (materials.length) {
+    const capital = (text) => String(text).charAt(0).toUpperCase() + String(text).slice(1);
     generated.push({
-      trait_type: "Metal",
-      value: properties.metals.map((m) => `${typeName(m.stone_type)} ${m.fineness}`).join(", "),
+      trait_type: "Mounting",
+      value: materials.map((m) => [capital(m.type), m.fineness].filter(Boolean).join(" ")).join(", "),
     });
   }
-  if (Array.isArray(properties.stones)) {
+  if (Array.isArray(properties.uminas) && properties.uminas.length) {
     generated.push({
       trait_type: "Stones",
-      value: properties.stones
-        .map((s) => (stoneTypeById.has(s.stone_id) ? typeName(stoneTypeById.get(s.stone_id)) : s.stone_id))
-        .join(", "),
+      value: properties.uminas.map((s) => stoneName(s?.properties, types)).join(", "),
     });
   }
   if (properties.artisan_rna) generated.push({ trait_type: "Artisan", value: properties.artisan_rna });
   const kept = (metadata.attributes ?? []).filter((a) => !ACHALA_TRAITS.includes(a.trait_type));
   return { ...metadata, attributes: [...generated, ...kept] };
+}
+
+/** Attribute names the mint writes for a group of stones in an Achala. */
+const GROUP_TRAITS = ["Count", "Total Weight"];
+
+/**
+ * Returns a stone record of an Achala with the attributes an Umiña gets
+ * (Stone Type, Materials, Form, Certified by, Certified grade; umina.js),
+ * and for a group Count and Total Weight after them, replacing any
+ * hand-written ones. Call only after the stone's checks found nothing.
+ */
+export function withStoneAttributes(stone) {
+  const kept = (stone.attributes ?? []).filter((a) => !GROUP_TRAITS.includes(a.trait_type));
+  const typed = uminaSteps.withAttributes({ ...stone, attributes: kept });
+  const { count, total_carats: carats } = stone.properties ?? {};
+  if (!Number.isInteger(count)) return typed;
+  const attributes = [...typed.attributes];
+  const at = attributes.findIndex((a) => !GENERATED_TRAITS.includes(a.trait_type));
+  attributes.splice(at === -1 ? attributes.length : at, 0,
+    { trait_type: "Count", value: String(count) },
+    { trait_type: "Total Weight", value: `${carats} carats` },
+  );
+  return { ...typed, attributes };
 }
 
 /** The COMPLIANCE fields of an Achala, posted before its metadata is pinned. */
@@ -368,14 +381,11 @@ export const mintSteps = {
     };
   },
 
-  /** Piece Type, Metal, Stones and Artisan; Stones by type name once checked. */
-  withAttributes: (metadata, context = {}) => withAchalaAttributes(metadata, context.stoneTypeById),
+  /** Piece Type, Mounting, Stones and Artisan. */
+  withAttributes: (metadata) => withAchalaAttributes(metadata),
 
-  /** The name, built from the piece, its stones and metals, and its stone_id (#38). */
-  withName: (metadata, context = {}) => ({
-    ...metadata,
-    name: achalaName(metadata.properties, context.stoneTypeById),
-  }),
+  /** The name, built from the piece, its stones and mounting, and its achala_id (#38). */
+  withName: (metadata) => ({ ...metadata, name: achalaName(metadata.properties) }),
 
   complianceFields: (properties) => achalaComplianceFields(properties),
 

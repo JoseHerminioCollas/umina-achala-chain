@@ -30,7 +30,7 @@ import { prepareMint } from "./prepare.js";
 import { pinAndMint } from "./publish.js";
 import { mintSteps as uminaSteps } from "./umina.js";
 import { mintSteps as achalaSteps } from "./achala.js";
-import { TOKEN_CLASSES } from "../token/lib.js";
+import { itemIdOf, TOKEN_CLASSES } from "../token/lib.js";
 import { parseEcdsaKey } from "../keys.js";
 import { fail, loadEnv, runScript } from "../script.js";
 
@@ -70,7 +70,8 @@ export const done = runScript("Unexpected error during minting workflow", async 
   const { metadata, images, documents } = prepared;
   if (prepared.generatedFile) console.log(`✅ Metadata file generated from ${formFile}: ${prepared.generatedFile}`);
   if (prepared.problems.length) return fail(prepared.problems);
-  const stoneId = metadata.properties.stone_id;
+  // The provenance events still key items by stone_id (umina-achala/umina-achala-web#144, mint step)
+  const stoneId = itemIdOf(metadata.properties);
   console.log(`✅ ${imagesOnly ? "Metadata" : "Environment and metadata"} for ${stoneId} are valid.`);
 
   const describeVersion = (v) => `${v.file} (${v.mime}, ${v.width}×${v.height})`;

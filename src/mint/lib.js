@@ -1,6 +1,6 @@
 /**
  * @file mint/lib.js
- * @description Command line, environment checks, stone_id check and the
+ * @description Command line, environment checks, item ID check and the
  * Pinata pin used by mintNFT.js, kept apart from it so they can be tested
  * without a network.
  */
@@ -11,19 +11,19 @@ import { parseArgs } from "util";
 import { envProblems } from "../env.js";
 import { submitKeyProblem } from "../hcs.js";
 import { MAX_OTHER_IMAGES } from "./images.js";
-import { builtName } from "./names.js";
-import { TOKEN_CLASSES, tokenClassProblem } from "../token/lib.js";
+import { builtName, stoneName } from "./names.js";
+import { itemIdOf, TOKEN_CLASSES, tokenClassProblem } from "../token/lib.js";
 
-/** The stone_id pattern of a class: <idPrefix>-YYYY-XX-NN, e.g. UMINA-2026-CH-03. */
+/** The ID pattern of a class: <idPrefix>-YYYY-XX-NN, e.g. UMINA-2026-CH-03. */
 export function stoneIdPattern(idPrefix) {
   return new RegExp(`^${idPrefix}-\\d{4}-[A-Z]{2}-\\d{2,}$`);
 }
 
 /** What differs between minting an Umiña and an Achala (config/umina.js, config/achala.js). */
 export const MINT_CLASSES = Object.fromEntries(
-  Object.entries(TOKEN_CLASSES).map(([key, { template, idPrefix, idExample }]) => [
+  Object.entries(TOKEN_CLASSES).map(([key, { template, idField, idPrefix, idExample }]) => [
     key,
-    { template, idPattern: stoneIdPattern(idPrefix), idExample },
+    { template, idField, idPattern: stoneIdPattern(idPrefix), idExample },
   ]),
 );
 
@@ -96,16 +96,18 @@ export function findMint(events, stoneId) {
 }
 
 /**
- * Returns a problem message when the stone_id does not follow the scheme of
- * the token class, so Achala metadata is never minted as an Umiña or the
- * other way round.
+ * Returns a problem message when the item's ID (umina_id or achala_id) does
+ * not follow the scheme of the token class, so Achala metadata is never
+ * minted as an Umiña or the other way round.
+ * @param {object} properties the metadata's properties
  */
-export function checkStoneId(stoneId, tokenClass = "umina") {
-  const { idPattern, idExample } = MINT_CLASSES[tokenClass];
-  if (idPattern.test(stoneId ?? "")) return null;
-  const other = Object.keys(MINT_CLASSES).find((c) => MINT_CLASSES[c].idPattern.test(stoneId ?? ""));
+export function checkItemId(properties, tokenClass = "umina") {
+  const { idField, idPattern, idExample } = MINT_CLASSES[tokenClass];
+  const id = itemIdOf(properties);
+  if (typeof properties?.[idField] === "string" && idPattern.test(id)) return null;
+  const other = Object.keys(MINT_CLASSES).find((c) => MINT_CLASSES[c].idPattern.test(id ?? ""));
   const hint = other ? ` (an ${TOKEN_CLASSES[other].name} ID: give --token ${other})` : "";
-  return `properties.stone_id must look like ${idExample}, got "${stoneId}"${hint}`;
+  return `properties.${idField} must look like ${idExample}, got "${id}"${hint}`;
 }
 
 /** Pins a JSON document to IPFS through Pinata and returns its CID. */
@@ -286,20 +288,35 @@ export function buildMetadata(metadata, images, cidsByFile = new Map(), document
 }
 
 /**
- * For checking a metadata file before anything is pinned: drops the
- * input-only `main_image`, `images` and `documents`, and fills `image` and
- * `files` with placeholders when they are absent. Each document of a
- * supported type becomes a placeholder file of that type, as buildMetadata
- * makes it, so checks that need a document (an invoice for a metal) see it.
- * The name is the one the mint builds (#38).
+ * One item or stone record with placeholder assets: drops the input-only
+ * `main_image`, `images` and `documents`, and fills `image` and `files` when
+ * they are absent. Each document of a supported type becomes a placeholder
+ * file of that type, as buildMetadata makes it.
  */
-export function withPlaceholderAssets(metadata) {
-  const { main_image: _main, images: _images, documents, ...rest } = structuredClone(metadata);
+function placeholderAssets(record) {
+  const { main_image: _main, images: _images, documents, ...rest } = record;
   const documentFiles = (Array.isArray(documents) ? documents : []).flatMap((doc) => {
     const type = DOCUMENT_TYPES[path.extname(String(doc?.file ?? "")).toLowerCase()];
     return type ? [{ uri: "ipfs://pending", type, metadata: { description: doc.description ?? "" } }] : [];
   });
-  return { ...rest, name: builtName(rest), image: rest.image ?? "ipfs://pending", files: rest.files ?? documentFiles };
+  return { ...rest, image: rest.image ?? "ipfs://pending", files: rest.files ?? documentFiles };
+}
+
+/**
+ * For checking a metadata file before anything is pinned: the item, and
+ * each stone of an Achala's uminas, with placeholder assets (see
+ * placeholderAssets), so checks that need a document see it. The names are
+ * the ones the mint builds (#38): the item's, and each stone's in an Achala.
+ */
+export function withPlaceholderAssets(metadata) {
+  const filled = placeholderAssets(structuredClone(metadata));
+  if (Array.isArray(filled.properties?.uminas)) {
+    filled.properties.uminas = filled.properties.uminas.map((stone) => {
+      const record = placeholderAssets(stone ?? {});
+      return { ...record, name: stoneName(record.properties), attributes: record.attributes ?? [] };
+    });
+  }
+  return { ...filled, name: builtName(filled) };
 }
 
 /** Pins a file to IPFS through Pinata and returns its CID. */

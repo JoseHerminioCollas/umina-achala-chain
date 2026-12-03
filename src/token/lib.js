@@ -26,9 +26,17 @@ import achala from "../../config/achala.js";
  * and config/achala.js (#34): Umiña for stones and Achala for jewelry made of
  * Umiña stones. Both share every other setting (keys, no metadata key,
  * royalty and fallback fee, infinite supply); each has its own name, symbol,
- * memo, env variable for its ID, stone_id prefix, schema and template.
+ * memo, env variable for its ID, ID field and prefix, schema and template.
  */
 export const TOKEN_CLASSES = { umina, achala };
+
+/**
+ * The item's ID from its properties: umina_id for an Umiña, achala_id for an
+ * Achala (umina-achala/umina-achala-web#144), or undefined.
+ */
+export function itemIdOf(properties) {
+  return properties?.umina_id ?? properties?.achala_id;
+}
 
 /**
  * The problem with a --token value, or undefined when it names a class. Only

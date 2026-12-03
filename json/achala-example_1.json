@@ -192,10 +192,10 @@
         "attributes": [
           { "trait_type": "Stone Type", "value": "Opal" },
           { "trait_type": "Form", "value": "Worked" },
+          { "trait_type": "Certified by", "value": "Sample Gem Lab, Sample Grading Service" },
+          { "trait_type": "Certified grade", "value": "A" },
           { "trait_type": "Weight", "value": "1.2 carats" },
           { "trait_type": "Grading", "value": "Collector Grade" },
-          { "trait_type": "Certified by", "value": "Sample Gem Lab, Sample Grading Service" },
-          { "trait_type": "Certified grade", "value": "A (Sample Grading Service)" },
           { "trait_type": "Date Mined", "value": "2026-05-21" },
           { "trait_type": "Stone Cut", "value": "Cabochon" }
         ]

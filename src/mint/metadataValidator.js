@@ -7,27 +7,33 @@
  * - properties.vendor_ruc and properties.reinfo_id (the miner's RUC) have a
  *   valid SUNAT check digit; mining_concession is a 9-digit Código Único
  *   (the schema checks that)
- * - a certificate of the stone's type names its stone_type (#38)
- * - for an Achala, achalaProblems in achala.js: each stone listed once, each
- *   metal a metal, and where the metal comes from
+ * - a certificate of the stone's type names its stone_type (#38), and a
+ *   pinned certificate's document is one of the stone's own files
+ * - for an Achala (umina-achala/umina-achala-web#144): each stone in uminas
+ *   gets the checks above, as an Umiña does; then achalaProblems in
+ *   achala.js: each stone listed once, a mounting material's document in
+ *   the Achala's files
  */
 import Ajv from "ajv";
 import addFormats from "ajv-formats";
 import { stoneTypeProblems } from "./stoneTypes.js";
 import { achalaProblems } from "./achala.js";
-import { identificationProblems } from "./certifications.js";
+import { certificateFileProblems, identificationProblems } from "./certifications.js";
 import { TOKEN_CLASSES } from "../token/lib.js";
+import stoneSchema from "../../schema/stone-schema.json" with { type: "json" };
 
 const ajv = new Ajv({ allErrors: true, allowUnionTypes: true });
 addFormats(ajv);
+// The stone's properties, shared by the Umiña schema and each stone of an Achala
+ajv.addSchema(stoneSchema);
 const validators = Object.fromEntries(
   Object.entries(TOKEN_CLASSES).map(([key, { schema }]) => [key, ajv.compile(schema)]),
 );
 
-/** The class of a metadata file from its stone_id: achala for ACHALA-..., else umina. */
+/** The class of a metadata file from its ID field: achala for an achala_id, else umina. */
 export function classOfMetadata(metadata) {
-  const stoneId = String(metadata?.properties?.stone_id ?? "");
-  const found = Object.keys(TOKEN_CLASSES).find((key) => stoneId.startsWith(`${TOKEN_CLASSES[key].idPrefix}-`));
+  const properties = metadata?.properties ?? {};
+  const found = Object.keys(TOKEN_CLASSES).find((key) => properties[TOKEN_CLASSES[key].idField] !== undefined);
   return found ?? "umina";
 }
 
@@ -43,25 +49,47 @@ export function rucCheckDigitOk(ruc) {
   return digit === Number(ruc[10]);
 }
 
-/** The checks beyond the schema, as errors shaped like Ajv's. */
-export function complianceErrors(metadata, tokenClass = "umina") {
-  const properties = metadata?.properties ?? {};
-  const problems =
-    tokenClass === "achala"
-      ? achalaProblems(properties, Array.isArray(metadata?.files) ? metadata.files : [])
-      : [...stoneTypeProblems(properties), ...identificationProblems(properties)];
-  const errors = problems.map((message) => ({ instancePath: "/properties", message }));
+const filesOf = (record) => (Array.isArray(record?.files) ? record.files : []);
+
+/** The RUC fields with a wrong check digit, as errors under path. */
+function rucErrors(properties, path) {
+  const errors = [];
   // REINFO profiles are tracked by the miner's RUC, so reinfo_id is a RUC too
   for (const field of ["vendor_ruc", "reinfo_id"]) {
     const ruc = properties[field];
     if (typeof ruc === "string" && /^\d{11}$/.test(ruc) && !rucCheckDigitOk(ruc)) {
-      errors.push({
-        instancePath: `/properties/${field}`,
-        message: `"${ruc}" is not a valid RUC: its check digit does not match`,
-      });
+      errors.push({ instancePath: `${path}/${field}`, message: `"${ruc}" is not a valid RUC: its check digit does not match` });
     }
   }
   return errors;
+}
+
+/**
+ * The checks a stone gets beyond the schema, a stand-alone Umiña or a stone
+ * of an Achala: stone types, certificates, RUC check digits.
+ * @param {object} record the Umiña's metadata or the stone's entry in uminas
+ * @param {string} path where its properties are, e.g. /properties/uminas/0/properties
+ */
+function stoneErrors(record, path) {
+  const properties = record?.properties ?? {};
+  const problems = [
+    ...stoneTypeProblems(properties),
+    ...identificationProblems(properties),
+    ...certificateFileProblems(properties, filesOf(record)),
+  ];
+  return [...problems.map((message) => ({ instancePath: path, message })), ...rucErrors(properties, path)];
+}
+
+/** The checks beyond the schema, as errors shaped like Ajv's. */
+export function complianceErrors(metadata, tokenClass = "umina") {
+  const properties = metadata?.properties ?? {};
+  if (tokenClass !== "achala") return stoneErrors(metadata, "/properties");
+  const stones = Array.isArray(properties.uminas) ? properties.uminas : [];
+  return [
+    ...stones.flatMap((stone, i) => stoneErrors(stone, `/properties/uminas/${i}/properties`)),
+    ...achalaProblems(properties, filesOf(metadata)).map((message) => ({ instancePath: "/properties", message })),
+    ...rucErrors(properties, "/properties"),
+  ];
 }
 
 /**

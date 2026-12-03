@@ -51,7 +51,6 @@
   ],
   "attributes": [
     { "trait_type": "Stone Type", "value": "Gold" },
-    { "trait_type": "Materials", "value": "Gold (nugget)" },
     { "trait_type": "Form", "value": "Natural" },
     { "trait_type": "HS Code", "value": "7108.12.00.00" },
     { "trait_type": "Weight", "value": "18.4 g" },

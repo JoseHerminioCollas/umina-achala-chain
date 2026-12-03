@@ -33,13 +33,15 @@ describe("config (umina-achala-chain#34)", () => {
     expect(ua.commissionBps).toBe(3000n);
   });
 
-  test("each class's stone_id pattern comes from its prefix", () => {
+  test("each class's ID pattern comes from its prefix; the class from its ID field", () => {
     expect(MINT_CLASSES.umina.idPattern.test("UMINA-2026-CH-03")).toBe(true);
     expect(MINT_CLASSES.umina.idPattern.test("ACHALA-2026-RI-01")).toBe(false);
     expect(MINT_CLASSES.achala.idPattern.test("ACHALA-2026-RI-01")).toBe(true);
     expect(MINT_CLASSES.achala.idPattern.test("UMINA-2026-CH-03")).toBe(false);
-    expect(classOfMetadata({ properties: { stone_id: "ACHALA-2026-RI-01" } })).toBe("achala");
-    expect(classOfMetadata({ properties: { stone_id: "UMINA-2026-CH-03" } })).toBe("umina");
+    expect(MINT_CLASSES.umina.idField).toBe("umina_id");
+    expect(MINT_CLASSES.achala.idField).toBe("achala_id");
+    expect(classOfMetadata({ properties: { achala_id: "ACHALA-2026-RI-01" } })).toBe("achala");
+    expect(classOfMetadata({ properties: { umina_id: "UMINA-2026-CH-03" } })).toBe("umina");
     expect(classOfMetadata({})).toBe("umina");
   });
 });

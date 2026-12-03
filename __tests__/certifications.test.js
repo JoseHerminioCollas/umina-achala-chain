@@ -7,7 +7,7 @@ import {
   identificationProblems,
 } from "../src/mint/certifications.js";
 import { validateMetadata } from "../src/mint/metadataValidator.js";
-import { buildMetadata, withPlaceholderAssets } from "../src/mint/lib.js";
+import { buildMetadata } from "../src/mint/lib.js";
 import { metadataFromForm } from "../src/mint/formPost.js";
 import { mintSteps as umina } from "../src/mint/umina.js";
 
@@ -33,17 +33,29 @@ const qualityCert = (fields = {}) => ({
   ...fields,
 });
 
-const example = () => withPlaceholderAssets(JSON.parse(fs.readFileSync("./json/umina-example.json", "utf8")));
+const example = () => JSON.parse(fs.readFileSync("./json/umina-example_1.json", "utf8"));
+// The reports are among the stone's files, as the mint pins them
+const reports = [
+  { uri: "ipfs://QmLab", type: "application/pdf" },
+  { uri: "ipfs://QmGrade", type: "application/pdf" },
+];
 const withCerts = (certifications, stoneType = "opal") => {
   const metadata = example();
   metadata.properties.stone_type = stoneType;
   delete metadata.properties.materials;
   metadata.properties.certifications = certifications;
+  metadata.files = [...metadata.files, ...reports];
   return metadata;
 };
 const errorsOf = (metadata) => JSON.stringify(validateMetadata(metadata).errors);
 
 describe("certifications in the schema and validator", () => {
+  test("a pinned report must be one of the stone's own files", () => {
+    const metadata = withCerts([typeCert()]);
+    metadata.files = metadata.files.filter((f) => f.uri !== "ipfs://QmLab");
+    expect(errorsOf(metadata)).toContain("properties.certifications[0].document ipfs://QmLab is not one of the files");
+  });
+
   test("accepts a type certificate and a quality certificate from different issuers", () => {
     expect(validateMetadata(withCerts([typeCert(), qualityCert()])).valid).toBe(true);
   });
@@ -176,7 +188,7 @@ describe("certificationAttributes and certificationEventFields", () => {
 describe("certifications through the mint", () => {
   test("a form post's certificate document is resolved against the post's folder", () => {
     const template = JSON.parse(fs.readFileSync("./json/umina-template.json", "utf8"));
-    const form = { stone_id: "UMINA-2026-OP-01", certifications: [typeCert({ document: "opal_a_lab-report.pdf" })] };
+    const form = { umina_id: "UMINA-2026-OP-01", certifications: [typeCert({ document: "opal_a_lab-report.pdf" })] };
     const filled = metadataFromForm(form, template, "/posts");
     expect(filled.properties.certifications[0].document).toBe(path.resolve("/posts", "opal_a_lab-report.pdf"));
   });

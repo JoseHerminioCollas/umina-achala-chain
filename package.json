@@ -20,7 +20,7 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "validate": "node src/mint/validateMetadata.js json/umina-example.json",
+    "validate": "node src/mint/validateMetadata.js json/umina-example_1.json",
     "test": "jest"
   },
   "dependencies": {

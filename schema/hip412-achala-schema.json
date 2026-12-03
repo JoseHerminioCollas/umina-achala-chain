@@ -1,6 +1,6 @@
 {
   "title": "Achala Jewelry HIP-412 Metadata",
-  "description": "An Achala is a piece of jewelry made of one or more Umiña NFTs (umina-achala-chain#16). The Achala's MINT event lists its stones, which mounts them; its BURN, when the piece is taken apart, unmounts them. The stones get no events of their own, and the buyer of an Achala gets it and each Umiña in it. A gold nugget is a stone, so it can be an Umiña; the gold or silver of a piece comes from one of its Umiña stones or from an invoice in documents.",
+  "description": "An Achala is a piece of jewelry, one NFT, that carries its stones in full (umina-achala/umina-achala-web#144): each entry of uminas is a stone record shaped like a stand-alone Umiña (name, image, files, properties, attributes), and the stones are not NFTs of their own. A group of small stones of one type is one entry with count and total_carats. mounting_materials (gold, silver, macramé, ...) are free text. The buyer of an Achala gets one NFT.",
   "type": "object",
   "required": ["name", "creator", "description", "image", "format", "metadata_version", "properties", "files", "attributes"],
   "properties": {
@@ -14,47 +14,44 @@
 
     "properties": {
       "type": "object",
-      "required": ["stone_id", "piece_type", "umina_token_id", "stones", "technique", "artisan_rna", "hs_code", "jurisdiction", "legal_uri", "vendor_name", "vendor_ruc"],
+      "required": ["achala_id", "piece_type", "uminas", "technique", "artisan_rna", "hs_code", "jurisdiction", "legal_uri", "vendor_name", "vendor_ruc"],
       "properties": {
-        "stone_id": {
+        "achala_id": {
           "type": "string",
           "pattern": "^ACHALA-\\d{4}-[A-Z]{2}-\\d{2,}$",
-          "description": "The item ID, ACHALA-YYYY-XX-NN, for example ACHALA-2026-RI-01 (XX: the piece type, e.g. RI ring). Named stone_id like the Umiña one, since the HCS events key every item by stone_id."
+          "description": "The piece's ID, ACHALA-YYYY-XX-NN, for example ACHALA-2026-RI-01 (XX: the piece type, e.g. RI ring)."
         },
         "piece_type": { "type": "string", "enum": ["ring", "pendant", "necklace", "earrings", "bracelet", "brooch"] },
-        "umina_token_id": {
-          "type": "string",
-          "pattern": "^0\\.0\\.\\d+$",
-          "description": "The Umiña token the stones are in (every stone is in the same token). The mint script fills it from UMINA_TOKEN_ID and refuses any other value."
-        },
-        "stones": {
+        "uminas": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 9,
-          "description": "The Umiña NFTs the piece is made of, 1 to 9 (an Achala is sold with its stones in one transfer, at most 10 NFTs), each by its serial in umina_token_id and its stone_id. The mint script checks each one exists, is held by the treasury, matches its MINT event and is not already in another Achala.",
+          "description": "The stones of the piece, each in full, with no limit on how many. Each entry's properties are a stone's (schema/stone-schema.json); its name is the stone type, or 'Type × count' for a group. Its photos and documents are its own image and files.",
           "items": {
             "type": "object",
-            "required": ["serial", "stone_id"],
-            "additionalProperties": false,
+            "required": ["name", "image", "properties", "files", "attributes"],
             "properties": {
-              "serial": { "type": "integer", "minimum": 1 },
-              "stone_id": { "type": "string", "pattern": "^UMINA-\\d{4}-[A-Z]{2}-\\d{2,}$" }
+              "name": { "type": "string" },
+              "description": { "type": "string" },
+              "image": { "type": "string", "pattern": "^ipfs://.*" },
+              "type": { "type": "string" },
+              "properties": { "$ref": "stone-schema.json" },
+              "files": { "$ref": "#/properties/files" },
+              "attributes": { "$ref": "#/properties/attributes" }
             }
           }
         },
-        "metals": {
+        "mounting_materials": {
           "type": "array",
-          "description": "The metal of the piece. Each stone_type is a metal from schema/stone-types.json. source umina: the metal is one of the piece's Umiña stones (e.g. a UA gold nugget), named by stone_id; source invoice: the refiner's or seller's invoice is in documents.",
+          "description": "What the stones are mounted in or on: gold, silver, macramé, ... as free text. A material's document (an invoice) is one of the Achala's files.",
           "items": {
             "type": "object",
-            "required": ["stone_type", "fineness", "weight_g", "source"],
+            "required": ["type"],
             "additionalProperties": false,
             "properties": {
-              "stone_type": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+              "type": { "type": "string", "minLength": 1 },
               "fineness": { "type": "string", "description": "e.g. 18k, 950" },
               "weight_g": { "type": "number", "exclusiveMinimum": 0 },
-              "source": { "type": "string", "enum": ["umina", "invoice"] },
-              "stone_id": { "type": "string", "pattern": "^UMINA-\\d{4}-[A-Z]{2}-\\d{2,}$" }
+              "document": { "type": "string", "pattern": "^ipfs://.*", "description": "The pinned proof, one of the Achala's files" }
             }
           }
         },
@@ -62,7 +59,7 @@
         "artisan_rna": { "type": "string", "description": "Registro Nacional del Artesano of the artisan who made the piece" },
         "hs_code": {
           "type": "string",
-          "description": "Jewelry of precious metal 7113.19, of stones 7116.20 (to confirm, umina-achala-documents#1)"
+          "description": "The piece's own code, under which it is exported: jewelry of precious metal 7113.19 (silver 7113.11), of stones with no precious metal 7116.20 (to confirm, umina-achala-documents#1)"
         },
         "jurisdiction": { "type": "string" },
         "legal_uri": { "type": "string", "format": "uri" },

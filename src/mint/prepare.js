@@ -12,7 +12,7 @@ import { validateMetadata } from "./metadataValidator.js";
 import { inspectImage, planVersion } from "./images.js";
 import {
   buildMetadata,
-  checkStoneId,
+  checkItemId,
   collectDocuments,
   collectImages,
   MINT_CLASSES,
@@ -23,11 +23,12 @@ import {
 import { metadataFromForm, writeGeneratedMetadata } from "./formPost.js";
 import { documentProblems as certificationDocumentProblems } from "./certifications.js";
 import { typedNameProblem } from "./names.js";
+import { itemIdOf } from "../token/lib.js";
 
 /**
  * Prepares a mint. Returns the problems found (empty when the mint can go
  * on) and what the next steps need: the metadata, its photos with their
- * planned files in <outDir>/<stone_id>/, its documents, and the generated
+ * planned files in <outDir>/<item ID>/, its documents, and the generated
  * metadata file when the input was a form post.
  * @param {{ metadataFile?: string, formFile?: string, outDir: string, tokenClass: string, imagesOnly: boolean }} input
  * @param {object} steps the class's mint steps (umina.js or achala.js)
@@ -71,13 +72,13 @@ export async function prepareMint(input, steps, env) {
   const testnetProblem = testnetFolderProblem(uploads, path.resolve("testnet"));
   if (testnetProblem) problems.push(testnetProblem);
   else missingAssets(uploads).forEach((a) => problems.push(`file not found: ${a.file}`));
-  const idProblem = checkStoneId(metadata.properties?.stone_id, tokenClass);
+  const idProblem = checkItemId(metadata.properties, tokenClass);
   if (idProblem) problems.push(idProblem);
 
   // Check each photo from its header (type, size, pixels, transparency) and
   // plan its file in <outDir>/<stone_id>/ (#7, #42); nothing is written yet
   if (!problems.length) {
-    const stoneDir = path.join(outDir, metadata.properties.stone_id);
+    const stoneDir = path.join(outDir, itemIdOf(metadata.properties));
     for (const image of images) {
       const info = await inspectImage(image.file, image.label);
       if (info.problem) problems.push(info.problem);
