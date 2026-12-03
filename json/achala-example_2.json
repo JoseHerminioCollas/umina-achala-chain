@@ -16,7 +16,7 @@
         "image": "ipfs://QmExampleChrysocollaA1Png",
         "type": "image/png",
         "properties": {
-          "stone_id": "UMINA-2026-CH-07",
+          "umina_id": "UMINA-2026-CH-07",
           "stone_type": "chrysocolla",
           "specimen_form": "worked",
           "hs_code": "7103.99.00.00",
@@ -29,8 +29,6 @@
           "reinfo_status": "Vigente",
           "cod_reference": "VUCE-ORIGIN-2026-003",
           "standard_compliance": "DS Nº 014-92-EM",
-          "compliance_proof_hcs": "0.0.123456@1778400000.000000122",
-          "audit_log_uri": "hcs://0.0.987654",
           "last_regulatory_check": "2026-05-10T12:00:00Z",
           "vuce_xml_hash": "sha256-abc123def456...",
           "sunafil_payroll_verified": true,
@@ -39,7 +37,6 @@
           "store_receipt_hash": "sha256-abc123def456...",
           "sinceramiento_status": "Verified (Georeferenced)",
           "inei_census_id": "INEI-2026-MAPE-8823",
-          "hcs_compliance_topic": "0.0.987654",
           "cut_by_id": "ARTISAN-567"
         },
         "files": [
@@ -85,7 +82,7 @@
         "image": "ipfs://QmExampleGoldA1Png",
         "type": "image/png",
         "properties": {
-          "stone_id": "UMINA-2026-AU-03",
+          "umina_id": "UMINA-2026-AU-03",
           "stone_type": "gold",
           "specimen_form": "natural",
           "materials": [
@@ -101,8 +98,6 @@
           "reinfo_status": "Vigente",
           "cod_reference": "VUCE-ORIGIN-2026-011",
           "standard_compliance": "DS Nº 014-92-EM",
-          "compliance_proof_hcs": "0.0.123456@1778400000.000000123",
-          "audit_log_uri": "hcs://0.0.987654",
           "last_regulatory_check": "2026-09-10T12:00:00Z",
           "vuce_xml_hash": "sha256-0a1b2c3d4e5f...",
           "sunafil_payroll_verified": true,
@@ -110,8 +105,7 @@
           "sinceramiento_timestamp": "2026-09-05T10:15:00Z",
           "store_receipt_hash": "sha256-1b2c3d4e5f6a...",
           "sinceramiento_status": "Verified (Georeferenced)",
-          "inei_census_id": "INEI-2026-MAPE-9102",
-          "hcs_compliance_topic": "0.0.987654"
+          "inei_census_id": "INEI-2026-MAPE-9102"
         },
         "files": [
           { "uri": "ipfs://QmExampleGoldAStoreReceiptPdf", "type": "application/pdf", "metadata": { "description": "Store receipt (sample, fake)" } },
@@ -135,7 +129,7 @@
         "image": "ipfs://QmExampleOpalA1Png",
         "type": "image/png",
         "properties": {
-          "stone_id": "UMINA-2026-OP-02",
+          "umina_id": "UMINA-2026-OP-02",
           "stone_type": "opal",
           "specimen_form": "worked",
           "hs_code": "7103.99.00.00",
@@ -167,8 +161,6 @@
           ],
           "cod_reference": "VUCE-ORIGIN-2026-007",
           "standard_compliance": "DS Nº 014-92-EM",
-          "compliance_proof_hcs": "0.0.123456@1778400000.000000124",
-          "audit_log_uri": "hcs://0.0.987654",
           "last_regulatory_check": "2026-06-01T12:00:00Z",
           "vuce_xml_hash": "sha256-2c3d4e5f6a7b...",
           "sunafil_payroll_verified": true,
@@ -177,7 +169,6 @@
           "store_receipt_hash": "sha256-3d4e5f6a7b8c...",
           "sinceramiento_status": "Verified (Georeferenced)",
           "inei_census_id": "INEI-2026-MAPE-8890",
-          "hcs_compliance_topic": "0.0.987654",
           "cut_by_id": "ARTISAN-567"
         },
         "files": [
@@ -215,7 +206,7 @@
         "image": "ipfs://QmExampleRhodoniteA1Png",
         "type": "image/png",
         "properties": {
-          "stone_id": "UMINA-2026-RH-02",
+          "umina_id": "UMINA-2026-RH-02",
           "stone_type": "rhodonite",
           "specimen_form": "worked",
           "hs_code": "7103.99.00.00",
@@ -228,8 +219,6 @@
           "reinfo_status": "Vigente",
           "cod_reference": "VUCE-ORIGIN-2026-008",
           "standard_compliance": "DS Nº 014-92-EM",
-          "compliance_proof_hcs": "0.0.123456@1778400000.000000125",
-          "audit_log_uri": "hcs://0.0.987654",
           "last_regulatory_check": "2026-06-20T12:00:00Z",
           "vuce_xml_hash": "sha256-4e5f6a7b8c9d...",
           "sunafil_payroll_verified": true,
@@ -238,7 +227,6 @@
           "store_receipt_hash": "sha256-5f6a7b8c9d0e...",
           "sinceramiento_status": "Verified (Georeferenced)",
           "inei_census_id": "INEI-2026-MAPE-8911",
-          "hcs_compliance_topic": "0.0.987654",
           "cut_by_id": "ARTISAN-567"
         },
         "files": [
@@ -264,7 +252,7 @@
         "image": "ipfs://QmExampleChrysocollaB1Png",
         "type": "image/png",
         "properties": {
-          "stone_id": "UMINA-2026-CH-08",
+          "umina_id": "UMINA-2026-CH-08",
           "stone_type": "chrysocolla",
           "specimen_form": "worked",
           "count": 12,
@@ -279,8 +267,6 @@
           "reinfo_status": "Vigente",
           "cod_reference": "VUCE-ORIGIN-2026-004",
           "standard_compliance": "DS Nº 014-92-EM",
-          "compliance_proof_hcs": "0.0.123456@1778400000.000000126",
-          "audit_log_uri": "hcs://0.0.987654",
           "last_regulatory_check": "2026-05-10T12:00:00Z",
           "vuce_xml_hash": "sha256-6a7b8c9d0e1f...",
           "sunafil_payroll_verified": true,
@@ -289,7 +275,6 @@
           "store_receipt_hash": "sha256-7b8c9d0e1f2a...",
           "sinceramiento_status": "Verified (Georeferenced)",
           "inei_census_id": "INEI-2026-MAPE-8823",
-          "hcs_compliance_topic": "0.0.987654",
           "cut_by_id": "ARTISAN-567"
         },
         "files": [

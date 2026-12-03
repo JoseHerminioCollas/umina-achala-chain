@@ -7,7 +7,7 @@
   "format": "HIP412@2.0.0",
   "metadata_version": "1.0.0",
   "properties": {
-    "stone_id": "UMINA-2026-CH-03",
+    "umina_id": "UMINA-2026-CH-03",
     "stone_type": "chrysocolla",
     "specimen_form": "worked",
     "hs_code": "7103.99.00.00",

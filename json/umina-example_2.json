@@ -7,7 +7,7 @@
   "format": "HIP412@2.0.0",
   "metadata_version": "1.0.0",
   "properties": {
-    "stone_id": "UMINA-2026-AU-01",
+    "umina_id": "UMINA-2026-AU-01",
     "stone_type": "gold",
     "specimen_form": "natural",
     "materials": [
