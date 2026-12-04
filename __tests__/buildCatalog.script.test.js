@@ -19,32 +19,41 @@ const BUYER = "0.0.6006";
 const MIRROR = "https://testnet.mirrornode.hedera.com";
 const GATEWAY = "https://gateway.pinata.cloud/ipfs/";
 
-// each NFT's main photo: ipfs://QmPhoto<stone_id without dashes>
-const photoCid = (stoneId) => `QmPhoto${stoneId.replace(/-/g, "")}`;
-const uminaMetadata = (stoneId) => {
-  const m = withPlaceholderAssets(JSON.parse(fs.readFileSync("json/umina-example.json", "utf8")));
-  m.properties.stone_id = stoneId;
-  m.image = `ipfs://${photoCid(stoneId)}`;
+// each photo: ipfs://QmPhoto<item ID without dashes>
+const photoCid = (itemId) => `QmPhoto${itemId.replace(/-/g, "")}`;
+const uminaMetadata = (uminaId) => {
+  const m = withPlaceholderAssets(JSON.parse(fs.readFileSync("json/umina-example_1.json", "utf8")));
+  m.properties.umina_id = uminaId;
+  m.image = `ipfs://${photoCid(uminaId)}`;
+  m.files = [];
   return m;
 };
-const achalaMetadata = () => {
-  const m = withPlaceholderAssets(JSON.parse(fs.readFileSync("json/achala-example.json", "utf8")));
-  m.properties.stone_id = "ACHALA-2026-PE-02";
-  m.properties.stones = [{ serial: 8, stone_id: "UMINA-2026-AU-01" }];
-  m.properties.umina_token_id = UMINA;
+// The pendant: one NFT carrying one stone, a gold nugget, in its metadata
+// (umina-achala/umina-achala-web#144); the stone's photo is its own
+const achalaMetadata = (stoneFiles = []) => {
+  const m = withPlaceholderAssets(JSON.parse(fs.readFileSync("json/achala-example_1.json", "utf8")));
+  m.properties.achala_id = "ACHALA-2026-PE-02";
   m.image = `ipfs://${photoCid("ACHALA-2026-PE-02")}`;
+  m.files = [];
+  m.properties.mounting_materials = m.properties.mounting_materials.map(({ document, ...material }) => material);
+  const gold = m.properties.uminas.find((stone) => stone.properties.umina_id === "UMINA-2026-AU-02");
+  gold.properties.umina_id = "UMINA-2026-AU-01";
+  gold.image = `ipfs://${photoCid("UMINA-2026-AU-01")}`;
+  gold.files = stoneFiles;
+  m.properties.uminas = [gold];
   return m;
 };
 
-const mint = (tokenId, serial, stoneId, extra = {}) => ({
-  event: "MINT", token_id: tokenId, serials: [String(serial)], stone_id: stoneId, ...extra,
+const idKey = (itemId) => (itemId.startsWith("ACHALA-") ? "achala_id" : "umina_id");
+const mint = (tokenId, serial, itemId) => ({
+  event: "MINT", token_id: tokenId, serials: [String(serial)], [idKey(itemId)]: itemId,
 });
 const provenanceEvents = [
-  { event: "COMPLIANCE", token_id: UMINA, serials: [], stone_id: "UMINA-2026-AG-01" },
+  { event: "COMPLIANCE", token_id: UMINA, serials: [], umina_id: "UMINA-2026-AG-01" },
   mint(UMINA, 7, "UMINA-2026-AG-01"),
-  mint(UMINA, 8, "UMINA-2026-AU-01"),
+  mint(UMINA, 8, "UMINA-2026-AU-03"),
   mint(UMINA, 9, "UMINA-2026-OP-01"),
-  mint(ACHALA, 1, "ACHALA-2026-PE-02", { from_stone_ids: ["UMINA-2026-AU-01"] }),
+  mint(ACHALA, 1, "ACHALA-2026-PE-02"),
 ];
 const listed = (ts, tokenId, serial, price) => ({
   ts, event: { event: "LISTED", token_id: tokenId, serials: [String(serial)], price, currency: "HBAR" },
@@ -68,13 +77,13 @@ beforeAll(async () => {
 });
 const photoFiles = () =>
   Object.fromEntries(
-    ["UMINA-2026-AG-01", "UMINA-2026-AU-01", "UMINA-2026-OP-01", "ACHALA-2026-PE-02"].map((id) => [photoCid(id), PHOTO]),
+    ["UMINA-2026-AG-01", "UMINA-2026-AU-01", "UMINA-2026-AU-03", "UMINA-2026-OP-01", "ACHALA-2026-PE-02"].map((id) => [photoCid(id), PHOTO]),
   );
 
 const defaultFiles = () => ({
   ...photoFiles(),
   Qm7x: uminaMetadata("UMINA-2026-AG-01"),
-  Qm8x: uminaMetadata("UMINA-2026-AU-01"),
+  Qm8x: uminaMetadata("UMINA-2026-AU-03"),
   Qm9x: uminaMetadata("UMINA-2026-OP-01"),
   QmAchala1: achalaMetadata(),
 });
@@ -186,7 +195,7 @@ describe("buildCatalog.js", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  test("writes only what the Treasury has listed, with metadata, price, events and an Achala's stones", async () => {
+  test("writes only what the Treasury has listed, with metadata, price and events; an Achala's stones in its metadata", async () => {
     mockDependencies();
     await run(dir);
     expect(errors()).toBe("");
@@ -194,20 +203,26 @@ describe("buildCatalog.js", () => {
     const catalog = JSON.parse(fs.readFileSync(file, "utf8"));
     expect(catalog.network).toBe("testnet");
     expect(catalog.source).toMatchObject({ provenance_seq: 5, display_seq: 2, treasury_id: TREASURY, ipfs_gateway: GATEWAY });
-    expect(catalog.items.map((i) => [i.kind, i.serial, i.stone_id, i.price.amount])).toEqual([
+    expect(catalog.schema_version).toBe(2);
+    expect(catalog.items.map((i) => [i.kind, i.serial, i.item_id, i.price.amount])).toEqual([
       ["umina", 7, "UMINA-2026-AG-01", "45"],
       ["achala", 1, "ACHALA-2026-PE-02", "120"],
     ]);
-    expect(catalog.items[0].metadata.properties.stone_id).toBe("UMINA-2026-AG-01");
+    expect(catalog.items[0].metadata.properties.umina_id).toBe("UMINA-2026-AG-01");
     expect(catalog.items[0].events.map((e) => e.event.event)).toEqual(["COMPLIANCE", "MINT"]);
-    expect(catalog.items[1].stones.map((s) => [s.serial, s.stone_id, s.metadata_cid])).toEqual([[8, "UMINA-2026-AU-01", "Qm8x"]]);
-    expect(catalog.items[1].stones[0].events.map((e) => e.seq)).toEqual([3, 5]);
+    expect(catalog.items[1].events.map((e) => e.seq)).toEqual([5]);
+    expect("stones" in catalog.items[1]).toBe(false);
+    expect(catalog.items[1].metadata.properties.uminas.map((s) => s.properties.umina_id)).toEqual(["UMINA-2026-AU-01"]);
     expect(fs.existsSync(`${file}.tmp`)).toBe(false);
-    // the mounted stone and the unlisted one are left out, with their reasons
+    // the summary names the Achala's stones; the unlisted ones are left out
+    expect(tables()[0].map((r) => [r.item_id, r.stones])).toEqual([
+      ["UMINA-2026-AG-01", undefined],
+      ["ACHALA-2026-PE-02", catalog.items[1].metadata.properties.uminas[0].name],
+    ]);
     const leftOut = tables()[1];
-    expect(leftOut.map((r) => [r.serial, r.reason])).toEqual([
-      [8, "mounted in ACHALA-2026-PE-02, sold with it"],
-      [9, "not listed"],
+    expect(leftOut.map((r) => [r.serial, r.item_id, r.reason])).toEqual([
+      [8, "UMINA-2026-AU-03", "not listed"],
+      [9, "UMINA-2026-OP-01", "not listed"],
     ]);
     // read-only: no Hedera client, no transaction
     expect(calls.forTestnet).not.toHaveBeenCalled();
@@ -222,7 +237,7 @@ describe("buildCatalog.js", () => {
     mockDependencies();
     await run(dir);
     expect(calls.gateway).toEqual([]);
-    expect(logs()).toMatch("Metadata: 0 read through the gateway, 3 from the previous catalog.");
+    expect(logs()).toMatch("Metadata: 0 read through the gateway, 2 from the previous catalog.");
     expect(logs()).toMatch(`Photos: 0 read through the gateway and copied, 3 already in ${dir}/media.`);
     const second = JSON.parse(fs.readFileSync(file, "utf8"));
     expect({ ...second, built_at: "" }).toEqual({ ...first, built_at: "" });
@@ -232,7 +247,7 @@ describe("buildCatalog.js", () => {
     mockDependencies();
     await run(dir, "--dry-run");
     expect(logs()).toMatch(/Dry run: would write 2 items/);
-    expect(tables()[0].map((r) => r.stone_id)).toEqual(["UMINA-2026-AG-01", "ACHALA-2026-PE-02"]);
+    expect(tables()[0].map((r) => r.item_id)).toEqual(["UMINA-2026-AG-01", "ACHALA-2026-PE-02"]);
     expect(fs.existsSync(file)).toBe(false);
     expect(logs()).toMatch(`Photos: 3 would be read through the gateway, 0 already in ${dir}/media.`);
     expect(fs.existsSync(path.join(dir, "media"))).toBe(false);
@@ -264,26 +279,26 @@ describe("buildCatalog.js", () => {
     mockDependencies({ arrivals: { [`${UMINA}/7`]: "20.0" } });
     await run(dir);
     const catalog = JSON.parse(fs.readFileSync(file, "utf8"));
-    expect(catalog.items.map((i) => i.stone_id)).toEqual(["ACHALA-2026-PE-02"]);
+    expect(catalog.items.map((i) => i.item_id)).toEqual(["ACHALA-2026-PE-02"]);
     expect(tables()[1]).toContainEqual(
       expect.objectContaining({ serial: 7, reason: "not listed since it last arrived in the Treasury" }),
     );
   });
 
-  test("an Achala whose stone the Treasury no longer holds is left out", async () => {
+  test("an Achala needs no Umiña NFTs: it is listed with no Umiña token NFTs at all", async () => {
     const nfts = defaultNfts();
-    nfts[UMINA][1] = nft(8, BUYER);
+    nfts[UMINA] = [nft(7, BUYER), nft(8, BUYER)];
     mockDependencies({ nfts });
     await run(dir);
-    expect(logs()).toMatch(`ACHALA-2026-PE-02 (${ACHALA}/1) is left out: its stone UMINA-2026-AU-01 (serial 8) is held by ${BUYER}`);
-    expect(JSON.parse(fs.readFileSync(file, "utf8")).items.map((i) => i.kind)).toEqual(["umina"]);
+    expect(errors()).toBe("");
+    expect(JSON.parse(fs.readFileSync(file, "utf8")).items.map((i) => i.item_id)).toEqual(["ACHALA-2026-PE-02"]);
   });
 
   test("copies each photo once: a thumbnail and a display copy, WebP, fitted, transparency kept (#45)", async () => {
     mockDependencies();
     await run(dir);
     const catalog = JSON.parse(fs.readFileSync(file, "utf8"));
-    // the agate, the pendant and its gold stone; the unlisted opal has none
+    // the agate, the pendant and its gold stone (in its metadata); the unlisted ones have none
     const uris = ["UMINA-2026-AG-01", "UMINA-2026-AU-01", "ACHALA-2026-PE-02"].map((id) => `ipfs://${photoCid(id)}`).sort();
     expect(Object.keys(catalog.media)).toEqual(uris);
     const agate = catalog.media[`ipfs://${photoCid("UMINA-2026-AG-01")}`];
@@ -322,7 +337,7 @@ describe("buildCatalog.js", () => {
   const filesWithDocuments = (extra = {}) => ({
     ...defaultFiles(),
     Qm7x: withFiles(uminaMetadata("UMINA-2026-AG-01"), [otherPhoto, modelFile, receipt, permit]),
-    Qm8x: withFiles(uminaMetadata("UMINA-2026-AU-01"), [receipt]),
+    QmAchala1: achalaMetadata([receipt]),
     QmModelAG: MODEL,
     QmReceipt: PDF,
     QmPermit: PDF,
@@ -339,7 +354,7 @@ describe("buildCatalog.js", () => {
     expect(catalog.media["ipfs://QmPermit"]).toEqual({ file: "media/QmPermit/document.pdf" });
     expect(fs.readFileSync(path.join(dir, "media/QmModelAG/model.glb"))).toEqual(MODEL);
     expect(fs.readFileSync(path.join(dir, "media/QmReceipt/document.pdf"))).toEqual(PDF);
-    // the receipt is in two NFTs and read once; photos keep their two copies
+    // the receipt is in the agate and in the pendant's stone, and read once; photos keep their two copies
     expect(calls.gateway.filter((c) => c === "QmReceipt")).toHaveLength(1);
     expect(Object.keys(catalog.media[`ipfs://${photoCid("UMINA-2026-AG-01")}`])).toEqual(["thumb", "display"]);
     expect(logs()).toMatch(`Models and documents: 3 read through the gateway and copied, 0 already in ${dir}/media.`);
@@ -380,7 +395,7 @@ describe("buildCatalog.js", () => {
     process.env.IPFS_GATEWAY = "https://ua.example/ipfs";
     mockDependencies();
     await run(dir, "--dry-run");
-    expect(calls.urls.filter((u) => u.startsWith("https://ua.example/ipfs/"))).toHaveLength(3);
+    expect(calls.urls.filter((u) => u.startsWith("https://ua.example/ipfs/"))).toHaveLength(2);
   });
 
   test("refuses a missing folder or environment before reading anything", async () => {

@@ -15,9 +15,15 @@ describe("photoUris", () => {
     const nft = (image, files = []) => ({ metadata: { image, files } });
     const items = [
       { ...nft("ipfs://QmA", [{ uri: "ipfs://QmA2", type: "image/png" }, { uri: "ipfs://QmPdf", type: "application/pdf" }]) },
+      // An Achala: its stones are in its metadata (umina-achala/umina-achala-web#144)
       {
-        ...nft("ipfs://QmB", [{ uri: "ipfs://QmGlb", type: "model/gltf-binary" }]),
-        stones: [nft("ipfs://QmA"), nft("ipfs://QmC", [{ uri: "ipfs://QmC2", type: "image/jpeg" }])],
+        metadata: {
+          image: "ipfs://QmB",
+          files: [{ uri: "ipfs://QmGlb", type: "model/gltf-binary" }],
+          properties: {
+            uminas: [{ image: "ipfs://QmA", files: [] }, { image: "ipfs://QmC", files: [{ uri: "ipfs://QmC2", type: "image/jpeg" }] }],
+          },
+        },
       },
     ];
     expect(photoUris(items)).toEqual(["ipfs://QmA", "ipfs://QmA2", "ipfs://QmB", "ipfs://QmC", "ipfs://QmC2"]);

@@ -10,8 +10,9 @@
  *
  * It holds only what UA has for sale (Phase 2B: the Treasury): see
  * catalog/lib.js for the rule. Each item has its HIP-412 metadata, checked
- * against its schema, its price from LISTED and its provenance events; an
- * Achala also has its mounted stones.
+ * against its schema, its price from LISTED and its provenance events. An
+ * Achala is one NFT; its stones are in its metadata (properties.uminas,
+ * umina-achala/umina-achala-web#144).
  *
  * Metadata is read through the IPFS gateway (IPFS_GATEWAY, or UA's default),
  * except a CID already in the previous catalog.json in <out-dir>: IPFS files
@@ -19,7 +20,8 @@
  * the old catalog stays. An item whose metadata is not valid is left out,
  * with a warning.
  *
- * Each photo (an NFT's image and its image files) gets a thumbnail and a
+ * Each photo (an item's image and its image files, and each of an Achala's
+ * stones') gets a thumbnail and a
  * display copy under <out-dir>/media/ (umina-achala-chain#45; catalog/media.js),
  * read through the gateway once: a copy already on disk is not read again.
  * A photo that cannot be read is left without a copy, with a warning; the
@@ -37,20 +39,17 @@
 import { mkdir, readFile, rename, writeFile } from "fs/promises";
 import { join } from "path";
 import { latestArrival, tokenNfts } from "../mirror.js";
-import { cidOfNftMetadata, fetchIpfsJson, ipfsGateway, NotJsonError } from "../ipfs.js";
+import { fetchIpfsJson, ipfsGateway, NotJsonError } from "../ipfs.js";
 import { mirrorNode, networkName } from "../network.js";
 import { readDisplay, readProvenance } from "../provenance.js";
-import { mintOfSerial } from "../mint/achala.js";
 import { validateMetadata } from "../mint/metadataValidator.js";
 import { MEDIA_DIR, ensureFile, ensureMedia, fileUris, folderSize, photoUris } from "./media.js";
 import {
   CATALOG_FILE,
   KINDS,
-  achalaStonesProblem,
   catalogDocument,
   catalogEnvProblems,
   catalogItem,
-  catalogNft,
   catalogProblems,
   isoSeconds,
   itemEvents,
@@ -120,33 +119,6 @@ async function loadMetadata(cid, kind, cache, counts) {
   return { metadata };
 }
 
-/** The mounted stones of an Achala for the catalog, or { problem }. */
-async function achalaStones(env, metadata, nfts, provenance, cache, counts) {
-  const problem = achalaStonesProblem(metadata, nfts.umina, env.TREASURY_ID);
-  if (problem) return { problem };
-  const stones = [];
-  for (const { serial } of metadata.properties.stones) {
-    const tokenId = env.UMINA_TOKEN_ID;
-    const mint = mintOfSerial(provenance, tokenId, serial);
-    if (!mint) return { problem: `its stone serial ${serial} has no MINT on the provenance topic` };
-    const nft = nfts.umina.find((n) => n.serial_number === Number(serial));
-    const cid = cidOfNftMetadata(nft.metadata);
-    const loaded = await loadMetadata(cid, "umina", cache, counts);
-    if (loaded.problem) return { problem: `stone ${mint.event.stone_id}: ${loaded.problem}` };
-    stones.push(
-      catalogNft({
-        stone_id: mint.event.stone_id,
-        token_id: tokenId,
-        serial: Number(serial),
-        cid,
-        metadata: loaded.metadata,
-        events: itemEvents(provenance, tokenId, serial, mint),
-      }),
-    );
-  }
-  return { stones };
-}
-
 runScript("Catalog build failed", async () => {
   // --- 1. Check the arguments and the environment ---
   const env = process.env;
@@ -174,12 +146,12 @@ runScript("Catalog build failed", async () => {
   const cache = metadataCache(await readPrevious(path), network);
   const counts = { fetched: 0, cached: 0 };
 
-  // --- 4. Each candidate: listed since it last arrived, metadata, an Achala's stones ---
+  // --- 4. Each candidate: listed since it last arrived, and its metadata ---
   const items = [];
   const warnings = [];
   for (const candidate of candidates) {
-    const { kind, token_id: tokenId, serial, stone_id: stoneId, cid, mint } = candidate;
-    const out = (reason) => leftOut.push({ kind, token_id: tokenId, serial, stone_id: stoneId, reason });
+    const { kind, token_id: tokenId, serial, item_id: itemId, cid, mint } = candidate;
+    const out = (reason) => leftOut.push({ kind, token_id: tokenId, serial, item_id: itemId, reason });
     const since = await latestArrival(tokenId, serial, env.TREASURY_ID);
     const price = listingSince(display.events, tokenId, serial, since);
     if (!price) {
@@ -188,22 +160,12 @@ runScript("Catalog build failed", async () => {
     }
     const loaded = await loadMetadata(cid, kind, cache, counts);
     if (loaded.problem) {
-      warnings.push(`${stoneId} (${tokenId}/${serial}) is left out: ${loaded.problem}`);
+      warnings.push(`${itemId} (${tokenId}/${serial}) is left out: ${loaded.problem}`);
       out(loaded.problem);
       continue;
     }
-    let stones;
-    if (kind === "achala") {
-      const mounted = await achalaStones(env, loaded.metadata, nfts, provenance.events, cache, counts);
-      if (mounted.problem) {
-        warnings.push(`${stoneId} (${tokenId}/${serial}) is left out: ${mounted.problem}`);
-        out(mounted.problem);
-        continue;
-      }
-      stones = mounted.stones;
-    }
     const events = itemEvents(provenance.events, tokenId, serial, mint);
-    items.push(catalogItem({ stone_id: stoneId, token_id: tokenId, serial, cid, metadata: loaded.metadata, events }, { kind, price, stones }));
+    items.push(catalogItem({ item_id: itemId, token_id: tokenId, serial, cid, metadata: loaded.metadata, events }, { kind, price }));
   }
 
   // --- 5. Photos: a thumbnail and a display copy of each, once (#45) ---
@@ -260,9 +222,9 @@ runScript("Catalog build failed", async () => {
       catalog.items.map((i) => ({
         kind: i.kind,
         serial: i.serial,
-        stone_id: i.stone_id,
+        item_id: i.item_id,
         price: `${i.price.amount} ${i.price.currency}`,
-        ...(i.stones && { stones: i.stones.map((s) => s.stone_id).join(", ") }),
+        ...(i.kind === "achala" && { stones: i.metadata.properties.uminas.map((s) => s.name).join(", ") }),
       })),
     );
   } else {
@@ -272,7 +234,7 @@ runScript("Catalog build failed", async () => {
     console.log("Left out:");
     console.table(
       leftOut
-        .sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || a.serial - b.serial).map(({ kind, serial, stone_id, reason }) => ({ kind, serial, stone_id: stone_id ?? "-", reason })),
+        .sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || a.serial - b.serial).map(({ kind, serial, item_id, reason }) => ({ kind, serial, item_id: item_id ?? "-", reason })),
     );
   }
   warnings.forEach((w) => console.log(`⚠️  ${w}`));

@@ -45,20 +45,27 @@ export const FILE_COPIES = {
 
 const isPhoto = (file) => typeof file?.type === "string" && file.type.startsWith("image/");
 
+/** An item's metadata, then each of an Achala's stones: the records with an image and files. */
+const parts = (item) => {
+  const metadata = item?.metadata ?? {};
+  const stones = metadata.properties?.uminas;
+  return [metadata, ...(Array.isArray(stones) ? stones : [])];
+};
+
 /**
  * The ipfs:// URIs of every photo in the catalog's items, each once, in order:
- * for each NFT (an item, then an Achala's stones), its image, then the image
- * files. Documents and models are not photos.
+ * for an item and then each of an Achala's stones (properties.uminas,
+ * umina-achala/umina-achala-web#144), its image, then the image files.
+ * Documents and models are not photos.
  * @param {object[]} items catalog items
  * @returns {string[]}
  */
 export function photoUris(items) {
   const uris = new Set();
   for (const item of items) {
-    for (const nft of [item, ...(item.stones ?? [])]) {
-      const metadata = nft.metadata ?? {};
-      if (metadata.image) uris.add(metadata.image);
-      for (const file of metadata.files ?? []) if (isPhoto(file)) uris.add(file.uri);
+    for (const part of parts(item)) {
+      if (part.image) uris.add(part.image);
+      for (const file of part.files ?? []) if (isPhoto(file)) uris.add(file.uri);
     }
   }
   return [...uris];
@@ -66,7 +73,7 @@ export function photoUris(items) {
 
 /**
  * The 3D models and PDF documents in the catalog's items, each once, in
- * order: for each NFT (an item, then an Achala's stones), its files of a type
+ * order: for an item and then each of an Achala's stones, its files of a type
  * in FILE_COPIES. Other files are not copied.
  * @param {object[]} items catalog items
  * @returns {{ uri: string, type: string }[]}
@@ -74,8 +81,8 @@ export function photoUris(items) {
 export function fileUris(items) {
   const files = new Map();
   for (const item of items) {
-    for (const nft of [item, ...(item.stones ?? [])]) {
-      for (const file of nft.metadata?.files ?? []) {
+    for (const part of parts(item)) {
+      for (const file of part.files ?? []) {
         if (FILE_COPIES[file?.type] && !files.has(file.uri)) files.set(file.uri, file.type);
       }
     }

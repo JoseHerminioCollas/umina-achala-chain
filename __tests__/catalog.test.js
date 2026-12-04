@@ -1,7 +1,6 @@
 import { jest } from "@jest/globals";
 import fs from "fs";
 import {
-  achalaStonesProblem,
   catalogDocument,
   catalogEnvProblems,
   catalogItem,
@@ -14,7 +13,7 @@ import {
   sortNfts,
 } from "../src/catalog/lib.js";
 import { cidOfNftMetadata, cidOfUri, fetchIpfsBytes, fetchIpfsJson, ipfsGateway, ipfsPathOfUri, NotJsonError } from "../src/ipfs.js";
-import { fileUris, filePath } from "../src/catalog/media.js";
+import { fileUris, filePath, photoUris } from "../src/catalog/media.js";
 import { tokenNfts } from "../src/mirror.js";
 
 // The catalog builder's rules (umina-achala-chain#44), the gateway reader and
@@ -37,9 +36,12 @@ const entry = (sequence_number, event, consensus_timestamp = `${sequence_number}
   consensus_timestamp,
   event,
 });
-const mint = (seq, tokenId, serial, stoneId, extra = {}) =>
-  entry(seq, { event: "MINT", token_id: tokenId, serials: [String(serial)], stone_id: stoneId, ...extra });
-const compliance = (seq, stoneId) => entry(seq, { event: "COMPLIANCE", token_id: UMINA, serials: [], stone_id: stoneId });
+// Events name the item by umina_id or achala_id (umina-achala/umina-achala-web#144)
+const idKey = (itemId) => (itemId.startsWith("ACHALA-") ? "achala_id" : "umina_id");
+const mint = (seq, tokenId, serial, itemId) =>
+  entry(seq, { event: "MINT", token_id: tokenId, serials: [String(serial)], [idKey(itemId)]: itemId });
+const compliance = (seq, itemId, tokenId = UMINA) =>
+  entry(seq, { event: "COMPLIANCE", token_id: tokenId, serials: [], [idKey(itemId)]: itemId });
 const listed = (seq, tokenId, serial, price) =>
   entry(seq, { event: "LISTED", token_id: tokenId, serials: [String(serial)], price, currency: "HBAR" });
 const unlisted = (seq, tokenId, serial) => entry(seq, { event: "UNLISTED", token_id: tokenId, serials: [String(serial)] });
@@ -55,7 +57,7 @@ describe("sortNfts", () => {
   const provenance = [
     mint(1, UMINA, 1, "UMINA-2026-AG-01"),
     mint(2, UMINA, 2, "UMINA-2026-AU-01"),
-    mint(3, ACHALA, 1, "ACHALA-2026-PE-02", { from_stone_ids: ["UMINA-2026-AU-01"] }),
+    mint(3, ACHALA, 1, "ACHALA-2026-PE-02"),
     mint(4, UMINA, 3, "UMINA-2026-OP-01"),
     mint(5, UMINA, 4, "UMINA-2026-OP-02"),
   ];
@@ -64,7 +66,7 @@ describe("sortNfts", () => {
   test("a listed NFT the Treasury holds is a candidate, with its metadata CID and MINT", () => {
     const { candidates } = sortNfts({ env, nfts: { umina: [nft(1)], achala: [] }, provenance, display });
     expect(candidates).toEqual([
-      { kind: "umina", token_id: UMINA, serial: 1, stone_id: "UMINA-2026-AG-01", cid: "Qm1cid", mint: provenance[0] },
+      { kind: "umina", token_id: UMINA, serial: 1, item_id: "UMINA-2026-AG-01", cid: "Qm1cid", mint: provenance[0] },
     ]);
   });
 
@@ -74,20 +76,21 @@ describe("sortNfts", () => {
       achala: [nft(1)],
     };
     const { candidates, leftOut } = sortNfts({ env, nfts, provenance, display });
-    expect(candidates.map((c) => `${c.kind}/${c.serial}`)).toEqual(["achala/1"]);
+    expect(candidates.map((c) => `${c.kind}/${c.serial}/${c.item_id}`)).toEqual([
+      "umina/2/UMINA-2026-AU-01",
+      "achala/1/ACHALA-2026-PE-02",
+    ]);
     expect(leftOut.map(({ serial, reason }) => [serial, reason])).toEqual([
       [1, `held by ${BUYER}`],
-      [2, "mounted in ACHALA-2026-PE-02, sold with it"],
       [3, "not listed"],
       [4, "not listed"],
       [5, "no MINT on the provenance topic"],
     ]);
   });
 
-  test("a stone is free again once its Achala is burned", () => {
-    const burned = [...provenance, entry(6, { event: "BURN", token_id: ACHALA, serials: ["1"] })];
-    const { candidates } = sortNfts({ env, nfts: { umina: [nft(2)], achala: [] }, provenance: burned, display });
-    expect(candidates.map((c) => c.stone_id)).toEqual(["UMINA-2026-AU-01"]);
+  test("an Achala is a candidate like an Umiña: no stone NFTs to check", () => {
+    const { candidates } = sortNfts({ env, nfts: { umina: [], achala: [nft(1)] }, provenance, display });
+    expect(candidates.map((c) => c.item_id)).toEqual(["ACHALA-2026-PE-02"]);
   });
 
   test("on-chain metadata that is not an ipfs:// URI gives a null CID", () => {
@@ -125,18 +128,18 @@ describe("itemEvents", () => {
     entry(3, { event: "BURN", token_id: UMINA, serials: ["3"] }),
     compliance(4, "UMINA-2026-AG-01"),
     mint(5, UMINA, 15, "UMINA-2026-AG-01"),
-    mint(6, UMINA, 16, "UMINA-2026-CH-01"),
-    mint(7, ACHALA, 2, "ACHALA-2026-PE-01", { from_stone_ids: ["UMINA-2026-AG-01"] }),
-    entry(8, {
-      event: "SALE", token_id: ACHALA, serials: ["2"], umina_token_id: UMINA, umina_serials: ["15"],
-    }),
+    compliance(6, "ACHALA-2026-PE-01", ACHALA),
+    mint(7, ACHALA, 2, "ACHALA-2026-PE-01"),
+    entry(8, { event: "SALE", token_id: ACHALA, serials: ["2"], achala_id: "ACHALA-2026-PE-01" }),
+    entry(9, { event: "SALE", token_id: UMINA, serials: ["15"], umina_id: "UMINA-2026-AG-01" }),
   ];
 
-  test("an NFT's own events, its Achala's events and the COMPLIANCE just before its MINT", () => {
-    expect(itemEvents(provenance, UMINA, 15, provenance[4]).map((e) => e.seq)).toEqual([4, 5, 7, 8]);
+  test("an NFT's own events and the COMPLIANCE just before its MINT", () => {
+    expect(itemEvents(provenance, UMINA, 15, provenance[4]).map((e) => e.seq)).toEqual([4, 5, 9]);
+    expect(itemEvents(provenance, ACHALA, 2, provenance[6]).map((e) => e.seq)).toEqual([6, 7, 8]);
   });
 
-  test("a stone_id minted again: the old serial keeps its own history", () => {
+  test("an item ID minted again: the old serial keeps its own history", () => {
     expect(itemEvents(provenance, UMINA, 3, provenance[1]).map((e) => e.seq)).toEqual([1, 2, 3]);
   });
 
@@ -146,39 +149,23 @@ describe("itemEvents", () => {
   });
 });
 
-describe("achalaStonesProblem", () => {
-  const metadata = { properties: { stones: [{ serial: 8, stone_id: "UMINA-2026-AU-01" }] } };
-
-  test("null when the Treasury holds every stone", () => {
-    expect(achalaStonesProblem(metadata, [nft(8)], TREASURY)).toBeNull();
-  });
-
-  test("a stone burned, missing or held by someone else", () => {
-    expect(achalaStonesProblem(metadata, [nft(8, null, { deleted: true })], TREASURY)).toMatch(/burned or missing/);
-    expect(achalaStonesProblem(metadata, [], TREASURY)).toMatch(/burned or missing/);
-    expect(achalaStonesProblem(metadata, [nft(8, BUYER)], TREASURY)).toBe(
-      `its stone UMINA-2026-AU-01 (serial 8) is held by ${BUYER}`,
-    );
-  });
-});
-
 describe("metadataCache", () => {
   const previous = {
-    schema_version: 1,
+    schema_version: 2,
     network: "testnet",
     items: [
       { metadata_cid: "QmA", metadata: { a: 1 } },
-      { metadata_cid: "QmB", metadata: { b: 1 }, stones: [{ metadata_cid: "QmC", metadata: { c: 1 } }] },
+      { metadata_cid: "QmB", metadata: { b: 1 } },
     ],
   };
 
-  test("every item's and stone's metadata by CID", () => {
-    expect([...metadataCache(previous, "testnet").keys()]).toEqual(["QmA", "QmB", "QmC"]);
+  test("every item's metadata by CID", () => {
+    expect([...metadataCache(previous, "testnet").keys()]).toEqual(["QmA", "QmB"]);
   });
 
-  test("empty for another network, another schema version or no catalog", () => {
+  test("empty for another network, another schema version (a version 1 catalog) or no catalog", () => {
     expect(metadataCache(previous, "mainnet").size).toBe(0);
-    expect(metadataCache({ ...previous, schema_version: 2 }, "testnet").size).toBe(0);
+    expect(metadataCache({ ...previous, schema_version: 1 }, "testnet").size).toBe(0);
     expect(metadataCache(null, "testnet").size).toBe(0);
   });
 });
@@ -188,16 +175,26 @@ describe("catalog/media.js: models and documents (#46)", () => {
   const model = { uri: "ipfs://QmModel", type: "model/gltf-binary" };
   const pdf = { uri: "ipfs://QmDir/receipt.pdf", type: "application/pdf" };
 
-  test("fileUris lists each model and PDF once, an Achala's stones too, and no photos", () => {
-    const items = [
-      nftWith({ uri: "ipfs://QmOther", type: "image/jpeg" }, model, pdf),
-      { ...nftWith(pdf, { uri: "ipfs://QmText", type: "text/plain" }), stones: [nftWith({ uri: "ipfs://QmStonePdf", type: "application/pdf" })] },
-    ];
+  test("fileUris lists each model and PDF once, an Achala's stones' too, and no photos", () => {
+    const achala = nftWith(pdf, { uri: "ipfs://QmText", type: "text/plain" });
+    achala.metadata.properties = { uminas: [{ image: "ipfs://QmStone", files: [{ uri: "ipfs://QmStonePdf", type: "application/pdf" }] }] };
+    const items = [nftWith({ uri: "ipfs://QmOther", type: "image/jpeg" }, model, pdf), achala];
     expect(fileUris(items)).toEqual([
       { uri: "ipfs://QmModel", type: "model/gltf-binary" },
       { uri: "ipfs://QmDir/receipt.pdf", type: "application/pdf" },
       { uri: "ipfs://QmStonePdf", type: "application/pdf" },
     ]);
+  });
+
+  test("photoUris: each item's photos, then each of an Achala's stones' (umina-achala/umina-achala-web#144)", () => {
+    const achala = nftWith({ uri: "ipfs://QmPhoto", type: "image/png" });
+    achala.metadata.properties = {
+      uminas: [
+        { image: "ipfs://QmOpal", files: [{ uri: "ipfs://QmOpalBack", type: "image/jpeg" }, pdf] },
+        { image: "ipfs://QmChrysocolla", files: [] },
+      ],
+    };
+    expect(photoUris([achala])).toEqual(["ipfs://QmPhoto", "ipfs://QmOpal", "ipfs://QmOpalBack", "ipfs://QmChrysocolla"]);
   });
 
   test("filePath: media/<ipfs path>/model.glb or document.pdf; null for another type or URI", () => {
@@ -209,11 +206,11 @@ describe("catalog/media.js: models and documents (#46)", () => {
 });
 
 describe("the catalog document", () => {
-  const umina = JSON.parse(fs.readFileSync("json/umina-example.json", "utf8"));
+  const umina = JSON.parse(fs.readFileSync("json/umina-example_1.json", "utf8"));
+  const achala = JSON.parse(fs.readFileSync("json/achala-example_1.json", "utf8"));
   const price = { amount: "45", currency: "HBAR", listed_seq: 3, listed_at: "3.0" };
   const ev = [{ seq: 2, consensus_timestamp: "2.0", event: { event: "MINT" } }];
-  const nftOf = (stone_id, token_id, serial) => ({ stone_id, token_id, serial, cid: `Qm${serial}`, metadata: umina, events: ev });
-  const stone = { stone_id: "UMINA-2026-AU-01", token_id: UMINA, serial: 8, metadata_cid: "Qm8", metadata: umina, events: ev };
+  const nftOf = (item_id, token_id, serial, metadata = umina) => ({ item_id, token_id, serial, cid: `Qm${serial}`, metadata, events: ev });
   const source = {
     mirror: "https://testnet.mirrornode.hedera.com",
     ipfs_gateway: "https://gateway.pinata.cloud/ipfs/",
@@ -231,23 +228,25 @@ describe("the catalog document", () => {
       builtAt: "2026-11-20T15:00:00Z",
       source,
       items: [
-        catalogItem(nftOf("ACHALA-2026-PE-02", ACHALA, 5), { kind: "achala", price, stones: [stone] }),
+        catalogItem(nftOf("ACHALA-2026-PE-02", ACHALA, 5, achala), { kind: "achala", price }),
         catalogItem(nftOf("UMINA-2026-AG-02", UMINA, 18), { kind: "umina", price }),
-        catalogItem(nftOf("UMINA-2026-AG-01", UMINA, 15), { kind: "umina", price, stones: [stone] }),
+        catalogItem(nftOf("UMINA-2026-AG-01", UMINA, 15), { kind: "umina", price }),
       ],
     });
 
-  test("items sorted by kind, then serial; only an Achala has stones", () => {
+  test("items sorted by kind, then serial; an Achala carries its stones in its metadata only", () => {
     const { items } = doc();
     expect(items.map((i) => `${i.kind}/${i.serial}`)).toEqual(["umina/15", "umina/18", "achala/5"]);
-    expect(items.map((i) => "stones" in i)).toEqual([false, false, true]);
+    expect(items.map((i) => "stones" in i)).toEqual([false, false, false]);
+    expect(items[2].metadata.properties.uminas).toHaveLength(5);
   });
 
-  test("keys in a fixed order", () => {
+  test("keys in a fixed order, schema version 2", () => {
     const catalog = doc();
+    expect(catalog.schema_version).toBe(2);
     expect(Object.keys(catalog)).toEqual(["schema_version", "network", "built_at", "source", "items", "media"]);
     expect(Object.keys(catalog.items[2])).toEqual([
-      "kind", "stone_id", "token_id", "serial", "metadata_cid", "metadata", "events", "price", "stones",
+      "kind", "item_id", "token_id", "serial", "metadata_cid", "metadata", "events", "price",
     ]);
   });
 
@@ -265,14 +264,17 @@ describe("the catalog document", () => {
     expect(withMedia({ "ipfs://QmA": { thumb: photo.thumb } })).not.toEqual([]);
   });
 
-  test("the schema refuses an Achala without stones, a stone with a price, a bad price or an extra key", () => {
+  test("the schema refuses a stones array, an old stone_id, an ID of the other kind, a bad price or an extra key", () => {
     const bad = (change) => {
       const catalog = doc();
       change(catalog);
       return catalogProblems(catalog);
     };
-    expect(bad((c) => delete c.items[2].stones)).not.toEqual([]);
-    expect(bad((c) => (c.items[2].stones[0].price = price))).not.toEqual([]);
+    expect(bad((c) => (c.items[2].stones = []))).not.toEqual([]);
+    expect(bad((c) => (c.items[0].stone_id = c.items[0].item_id))).not.toEqual([]);
+    expect(bad((c) => delete c.items[0].item_id)).not.toEqual([]);
+    expect(bad((c) => (c.items[0].item_id = "ACHALA-2026-PE-09"))).not.toEqual([]);
+    expect(bad((c) => (c.items[2].item_id = "UMINA-2026-AG-09"))).not.toEqual([]);
     expect(bad((c) => (c.items[0].price.amount = "1e3"))).not.toEqual([]);
     expect(bad((c) => (c.items[0].extra = 1))).not.toEqual([]);
     expect(bad((c) => (c.source.treasury_id = "treasury"))).not.toEqual([]);

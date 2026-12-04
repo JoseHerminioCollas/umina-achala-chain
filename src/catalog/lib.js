@@ -4,11 +4,12 @@
  * (umina-achala-chain#44): which NFTs are for sale, the events kept for each
  * item, and the shape of catalog.json (schema/catalog-schema.json).
  *
- * Phase 2B: only the Treasury sells. An NFT is in the catalog when it is not
- * burned, the Treasury holds it, it has a MINT, it is not an Umiña mounted in
- * an Achala that still exists (it is sold with its Achala), and its latest
- * display event since it last arrived in the Treasury is LISTED. An Achala is
- * in only when the Treasury still holds each of its stones.
+ * Phase 2B: only the Treasury sells. An NFT, an Umiña or an Achala, is in
+ * the catalog when it is not burned, the Treasury holds it, it has a MINT,
+ * and its latest display event since it last arrived in the Treasury is
+ * LISTED. An Achala is one NFT whose stones are in its metadata
+ * (properties.uminas, umina-achala/umina-achala-web#144). Each item is named
+ * by item_id, its umina_id or achala_id from its MINT.
  */
 
 import Ajv2020 from "ajv/dist/2020.js";
@@ -17,9 +18,10 @@ import schema from "../../schema/catalog-schema.json" with { type: "json" };
 import { envProblems } from "../env.js";
 import { cidOfNftMetadata } from "../ipfs.js";
 import { currentListing } from "../display/lib.js";
-import { mintOfSerial, mountedStones } from "../mint/achala.js";
+import { mintOfSerial } from "../provenance.js";
+import { itemIdOfEvent } from "../hcs.js";
 
-export const CATALOG_SCHEMA_VERSION = 1;
+export const CATALOG_SCHEMA_VERSION = 2;
 export const CATALOG_FILE = "catalog.json";
 
 /** What the builder needs from the env file. No keys: it only reads. */
@@ -55,7 +57,6 @@ const includesSerial = (serials, serial) => (serials ?? []).map(String).includes
  * @returns {{ candidates: object[], leftOut: object[] }}
  */
 export function sortNfts({ env, nfts, provenance, display }) {
-  const mounted = mountedStones(provenance, env.ACHALA_TOKEN_ID);
   const candidates = [];
   const leftOut = [];
   for (const kind of KINDS) {
@@ -64,14 +65,12 @@ export function sortNfts({ env, nfts, provenance, display }) {
       if (nft.deleted) continue;
       const serial = nft.serial_number;
       const mint = mintOfSerial(provenance, tokenId, serial);
-      const row = { kind, token_id: tokenId, serial, stone_id: mint?.event.stone_id ?? null };
+      const row = { kind, token_id: tokenId, serial, item_id: (mint && itemIdOfEvent(mint.event)) ?? null };
       const out = (reason) => leftOut.push({ ...row, reason });
       if (nft.account_id !== env.TREASURY_ID) {
         out(`held by ${nft.account_id}`);
       } else if (!mint) {
         out("no MINT on the provenance topic");
-      } else if (kind === "umina" && mounted.has(mint.event.stone_id)) {
-        out(`mounted in ${mounted.get(mint.event.stone_id).event.stone_id}, sold with it`);
       } else if (!currentListing(display, tokenId, serial, null).listed) {
         out("not listed");
       } else {
@@ -103,61 +102,32 @@ export function listingSince(display, tokenId, serial, since) {
 
 /**
  * The provenance events of one NFT, in topic order: those naming its token and
- * serial; an Achala's events naming it as a mounted stone, by serial
- * (umina_serials) or by stone_id (from_stone_ids: the Achala's MINT), the
- * latter only between its MINT and the next MINT of the same stone_id (minted
- * again with --force); and the COMPLIANCE recorded just before its MINT (it
- * has no serial yet).
+ * serial, and the COMPLIANCE recorded just before its MINT for the same item
+ * ID (it has no serial yet).
  * @param {object[]} provenance
  * @param {string} tokenId
  * @param {number} serial
  * @param {{ sequence_number: number, event: object }} mint its MINT entry
  */
 export function itemEvents(provenance, tokenId, serial, mint) {
+  const itemId = itemIdOfEvent(mint.event);
   const compliance = provenance
     .filter(
       ({ event, sequence_number }) =>
-        event.event === "COMPLIANCE" &&
-        event.stone_id === mint.event.stone_id &&
-        sequence_number < mint.sequence_number,
+        event.event === "COMPLIANCE" && itemIdOfEvent(event) === itemId && sequence_number < mint.sequence_number,
     )
     .at(-1);
-  const stoneId = mint.event.stone_id;
-  const nextMint = provenance.find(
-    ({ event, sequence_number }) =>
-      event.event === "MINT" && event.stone_id === stoneId && sequence_number > mint.sequence_number,
-  );
-  const whileThisSerial = (seq) => seq > mint.sequence_number && (!nextMint || seq < nextMint.sequence_number);
   return provenance
     .filter(
       (entry) =>
         entry === compliance ||
-        (entry.event.token_id === String(tokenId) && includesSerial(entry.event.serials, serial)) ||
-        (entry.event.umina_token_id === String(tokenId) && includesSerial(entry.event.umina_serials, serial)) ||
-        ((entry.event.from_stone_ids ?? []).includes(stoneId) && whileThisSerial(entry.sequence_number)),
+        (entry.event.token_id === String(tokenId) && includesSerial(entry.event.serials, serial)),
     )
     .map(({ sequence_number, consensus_timestamp, event }) => ({
       seq: sequence_number,
       consensus_timestamp: consensus_timestamp ?? null,
       event,
     }));
-}
-
-/**
- * The problem with an Achala's mounted stones, from its metadata
- * (properties.stones), or null: each must exist, not be burned, and be held by
- * the Treasury, or the Achala cannot be sold.
- * @param {object} metadata the Achala's HIP-412 metadata
- * @param {object[]} uminaNfts every Umiña NFT (mirror node)
- * @param {string} treasuryId
- */
-export function achalaStonesProblem(metadata, uminaNfts, treasuryId) {
-  for (const { serial, stone_id: stoneId } of metadata?.properties?.stones ?? []) {
-    const nft = uminaNfts.find((n) => n.serial_number === Number(serial));
-    if (!nft || nft.deleted) return `its stone ${stoneId} (serial ${serial}) is burned or missing`;
-    if (nft.account_id !== treasuryId) return `its stone ${stoneId} (serial ${serial}) is held by ${nft.account_id}`;
-  }
-  return null;
 }
 
 /**
@@ -172,21 +142,17 @@ export function metadataCache(previous, network) {
   const cache = new Map();
   if (previous?.schema_version !== CATALOG_SCHEMA_VERSION || previous.network !== network) return cache;
   for (const item of previous.items ?? []) {
-    for (const nft of [item, ...(item.stones ?? [])]) {
-      if (nft?.metadata_cid && nft.metadata && typeof nft.metadata === "object") cache.set(nft.metadata_cid, nft.metadata);
-    }
+    if (item?.metadata_cid && item.metadata && typeof item.metadata === "object") cache.set(item.metadata_cid, item.metadata);
   }
   return cache;
 }
 
-/** One NFT as the catalog holds it; an item adds kind, price and, for an Achala, its stones. */
-export function catalogNft({ stone_id, token_id, serial, cid, metadata, events }) {
-  return { stone_id, token_id, serial, metadata_cid: cid, metadata, events };
-}
-
-/** One item for sale. */
-export function catalogItem(nft, { kind, price, stones }) {
-  return { kind, ...catalogNft(nft), price, ...(kind === "achala" && { stones }) };
+/**
+ * One item for sale: an Umiña or an Achala, one NFT. An Achala's stones are
+ * in its metadata (properties.uminas).
+ */
+export function catalogItem({ item_id, token_id, serial, cid, metadata, events }, { kind, price }) {
+  return { kind, item_id, token_id, serial, metadata_cid: cid, metadata, events, price };
 }
 
 /** The last sequence number read from a topic, 0 when it is empty. */
