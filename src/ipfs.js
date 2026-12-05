@@ -3,7 +3,7 @@
  * @description Reads a file from IPFS through a gateway, as JSON (the catalog
  * builder's metadata, umina-achala-chain#44) or as bytes (its photos, #45).
  * Public gateways are slow and refuse requests at times, so each read is
- * tried a few times.
+ * tried a few times, and a rate limit (HTTP 429) is waited out.
  */
 
 import config from "../config/umina-achala.js";
@@ -44,9 +44,35 @@ export function cidOfNftMetadata(base64) {
 export class NotJsonError extends Error {}
 
 /**
+ * How long to wait after a 429 (too many requests): the gateway's Retry-After
+ * (seconds, or an HTTP date) when it gives one, else `waitMs` doubled on each
+ * 429 in a row; never more than `maxMs`.
+ * @param {{ headers?: { get?: (name: string) => string | null } }} response
+ * @param {number} count the 429s so far for this file, 1 for the first
+ * @returns {number} milliseconds
+ */
+export function rateLimitWait(response, count, { waitMs = 10000, maxMs = 120000, now = Date.now() } = {}) {
+  const header = response?.headers?.get?.("retry-after");
+  let ms = waitMs * 2 ** (count - 1);
+  if (header) {
+    const seconds = Number(header);
+    const date = Date.parse(header);
+    if (Number.isFinite(seconds) && seconds >= 0) ms = seconds * 1000;
+    else if (Number.isFinite(date)) ms = Math.max(0, date - now);
+  }
+  return Math.min(ms, maxMs);
+}
+
+/** Thrown when the gateway still answers 429 after every wait. */
+export class RateLimitedError extends Error {}
+
+/**
  * Reads one file through the gateway with `read(response)`. A failed request
  * (network error, timeout or a status other than 200) is tried again, up to
- * `tries` times in all, waiting longer each time; then it throws.
+ * `tries` times in all, waiting longer each time; then it throws. A 429 (the
+ * gateway's rate limit, umina-achala-chain#51) does not use up a try: it waits
+ * as rateLimitWait says, up to `rateLimitTries` times for the file, then
+ * throws RateLimitedError.
  */
 async function readThroughGateway(
   path,
@@ -57,17 +83,30 @@ async function readThroughGateway(
     tries = 3,
     waitMs = 2000,
     timeoutMs = 30000,
+    rateLimitTries = 5,
+    rateLimitWaitMs = 10000,
+    rateLimitMaxMs = 120000,
     sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   } = {},
 ) {
   const url = `${gateway}${path}`;
   let lastError;
+  let limited = 0;
   for (let attempt = 1; attempt <= tries; attempt++) {
     try {
       const response = await fetchFn(url, { signal: AbortSignal.timeout(timeoutMs) });
+      if (response.status === 429) {
+        if (++limited > rateLimitTries) {
+          throw new RateLimitedError(`cannot read ${url}: the gateway still answers HTTP 429 (too many requests) after ${rateLimitTries} waits`);
+        }
+        await sleep(rateLimitWait(response, limited, { waitMs: rateLimitWaitMs, maxMs: rateLimitMaxMs }));
+        attempt--;
+        continue;
+      }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return { url, body: await read(response) };
     } catch (err) {
+      if (err instanceof RateLimitedError) throw err;
       lastError = err;
       if (attempt < tries) await sleep(waitMs * attempt);
     }
@@ -79,7 +118,7 @@ async function readThroughGateway(
  * Reads the JSON file with this CID through the gateway, with retries (see
  * readThroughGateway). A file that is not JSON throws NotJsonError at once.
  * @param {string} cid
- * @param {{ gateway?: string, fetchFn?: typeof fetch, tries?: number, waitMs?: number, timeoutMs?: number, sleep?: (ms: number) => Promise<void> }} [options]
+ * @param {{ gateway?: string, fetchFn?: typeof fetch, tries?: number, waitMs?: number, timeoutMs?: number, rateLimitTries?: number, rateLimitWaitMs?: number, rateLimitMaxMs?: number, sleep?: (ms: number) => Promise<void> }} [options]
  * @returns {Promise<any>}
  */
 export async function fetchIpfsJson(cid, options) {

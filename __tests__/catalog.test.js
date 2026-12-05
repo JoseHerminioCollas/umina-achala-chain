@@ -12,7 +12,17 @@ import {
   metadataCache,
   sortNfts,
 } from "../src/catalog/lib.js";
-import { cidOfNftMetadata, cidOfUri, fetchIpfsBytes, fetchIpfsJson, ipfsGateway, ipfsPathOfUri, NotJsonError } from "../src/ipfs.js";
+import {
+  cidOfNftMetadata,
+  cidOfUri,
+  fetchIpfsBytes,
+  fetchIpfsJson,
+  ipfsGateway,
+  ipfsPathOfUri,
+  NotJsonError,
+  rateLimitWait,
+  RateLimitedError,
+} from "../src/ipfs.js";
 import { fileUris, filePath, photoUris } from "../src/catalog/media.js";
 import { tokenNfts } from "../src/mirror.js";
 
@@ -320,11 +330,60 @@ describe("ipfs.js", () => {
   test("tries again after a failed request, waiting longer each time", async () => {
     const fetchFn = jest
       .fn()
-      .mockResolvedValueOnce(reply(429, ""))
+      .mockResolvedValueOnce(reply(503, ""))
       .mockRejectedValueOnce(new Error("timeout"))
       .mockResolvedValueOnce(reply(200, "[1]"));
     await expect(fetchIpfsJson("QmA", { gateway: "https://g/", fetchFn, sleep, waitMs: 10 })).resolves.toEqual([1]);
     expect(sleep.mock.calls).toEqual([[10], [20]]);
+  });
+
+  describe("a rate limit, HTTP 429 (umina-achala-chain#51)", () => {
+    const limited = (retryAfter) => ({
+      ok: false,
+      status: 429,
+      headers: { get: (name) => (name === "retry-after" ? (retryAfter ?? null) : null) },
+    });
+
+    test("waits Retry-After when the gateway gives it, without using up a try", async () => {
+      const fetchFn = jest
+        .fn()
+        .mockResolvedValueOnce(limited("7"))
+        .mockResolvedValueOnce(limited("3"))
+        .mockResolvedValueOnce(reply(200, "[1]"));
+      await expect(fetchIpfsJson("QmA", { gateway: "https://g/", fetchFn, sleep, tries: 1 })).resolves.toEqual([1]);
+      expect(sleep.mock.calls).toEqual([[7000], [3000]]);
+    });
+
+    test("with no Retry-After, waits longer on each 429 in a row", async () => {
+      const fetchFn = jest
+        .fn()
+        .mockResolvedValueOnce(limited())
+        .mockResolvedValueOnce(limited())
+        .mockResolvedValueOnce(reply(200, "[1]"));
+      await expect(fetchIpfsJson("QmA", { gateway: "https://g/", fetchFn, sleep, rateLimitWaitMs: 100 })).resolves.toEqual([1]);
+      expect(sleep.mock.calls).toEqual([[100], [200]]);
+    });
+
+    test("gives up with RateLimitedError after rateLimitTries waits", async () => {
+      const fetchFn = jest.fn(async () => limited());
+      await expect(
+        fetchIpfsJson("QmA", { gateway: "https://g/", fetchFn, sleep, rateLimitTries: 2, rateLimitWaitMs: 1 }),
+      ).rejects.toBeInstanceOf(RateLimitedError);
+      expect(fetchFn).toHaveBeenCalledTimes(3);
+      expect(sleep).toHaveBeenCalledTimes(2);
+    });
+
+    test("rateLimitWait: Retry-After in seconds or as a date, doubling without it, never over the cap", () => {
+      expect(rateLimitWait(limited("12"), 1)).toBe(12000);
+      const now = Date.parse("2026-12-05T12:00:00Z");
+      expect(rateLimitWait(limited("Sat, 05 Dec 2026 12:00:30 GMT"), 1, { now })).toBe(30000);
+      expect(rateLimitWait(limited("Sat, 05 Dec 2026 11:59:00 GMT"), 1, { now })).toBe(0);
+      expect(rateLimitWait(limited(), 1)).toBe(10000);
+      expect(rateLimitWait(limited(), 3)).toBe(40000);
+      expect(rateLimitWait(limited(), 6)).toBe(120000);
+      expect(rateLimitWait(limited("900"), 1)).toBe(120000);
+      expect(rateLimitWait({ status: 429 }, 2, { waitMs: 5 })).toBe(10);
+    });
   });
 
   test("throws after the last try", async () => {
@@ -347,7 +406,7 @@ describe("ipfs.js", () => {
     const bytes = Buffer.from([1, 2, 3]);
     const fetchFn = jest
       .fn()
-      .mockResolvedValueOnce({ ok: false, status: 429 })
+      .mockResolvedValueOnce({ ok: false, status: 502 })
       .mockResolvedValueOnce({ ok: true, status: 200, arrayBuffer: async () => bytes });
     await expect(fetchIpfsBytes("QmA/p.png", { gateway: "https://g/", fetchFn, sleep, waitMs: 10 })).resolves.toEqual(bytes);
     expect(fetchFn.mock.calls.map((c) => c[0])).toEqual(["https://g/QmA/p.png", "https://g/QmA/p.png"]);

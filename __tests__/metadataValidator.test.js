@@ -178,6 +178,15 @@ describe("Achala metadata (umina-achala/umina-achala-web#144)", () => {
     );
   });
 
+  test("needs at least one mounting material: a stone with no mounting is an Umiña (umina-achala-chain#51)", () => {
+    const none = achala();
+    delete none.properties.mounting_materials;
+    expect(messages(validateMetadata(none, "achala"))).toContain("/properties must have required property 'mounting_materials'");
+    const empty = achala();
+    empty.properties.mounting_materials = [];
+    expect(messages(validateMetadata(empty, "achala"))).toContain("/properties/mounting_materials must NOT have fewer than 1 items");
+  });
+
   test("input metadata passes with placeholders: each stone's photos and documents, and the built names", () => {
     const m = achala();
     delete m.name;

@@ -14,7 +14,7 @@
 
     "properties": {
       "type": "object",
-      "required": ["achala_id", "piece_type", "uminas", "technique", "artisan_rna", "hs_code", "jurisdiction", "legal_uri", "vendor_name", "vendor_ruc"],
+      "required": ["achala_id", "piece_type", "uminas", "mounting_materials", "technique", "artisan_rna", "hs_code", "jurisdiction", "legal_uri", "vendor_name", "vendor_ruc"],
       "properties": {
         "achala_id": {
           "type": "string",
@@ -42,7 +42,8 @@
         },
         "mounting_materials": {
           "type": "array",
-          "description": "What the stones are mounted in or on: gold, silver, macramé, ... as free text. A material's document (an invoice) is one of the Achala's files.",
+          "minItems": 1,
+          "description": "What the stones are mounted in or on: gold, silver, macramé, ... as free text; at least one, since a stone with no mounting is a stone, an Umiña (umina-achala-chain#51). A material's document (an invoice) is one of the Achala's files.",
           "items": {
             "type": "object",
             "required": ["type"],

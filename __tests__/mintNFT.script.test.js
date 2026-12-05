@@ -956,6 +956,8 @@ describe("mintNFT.js", () => {
     ["a group with no total_carats", (m) => delete m.properties.uminas[4].properties.total_carats, "must have property total_carats when property count is present"],
     ["a stone with no photo", (m) => delete m.properties.uminas[1].main_image, "properties.uminas[1]: main_image is required"],
     ["a stone type that is a fossil", (m) => (m.properties.uminas[3].properties.stone_type = "ammonite"), '"ammonite" is a fossil'],
+    ["no mounting_materials", (m) => delete m.properties.mounting_materials, "must have required property 'mounting_materials'"],
+    ["an empty mounting_materials", (m) => (m.properties.mounting_materials = []), "must NOT have fewer than 1 items"],
     ["an invoice that is not in documents", (m) => (m.properties.mounting_materials[0].document = "other.pdf"), 'properties.mounting_materials[0].document "other.pdf" is not in documents'],
   ])("rejects an Achala with %s before anything is sent", async (_, change, problem) => {
     achalaEnv();

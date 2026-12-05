@@ -1,5 +1,5 @@
 import { jest } from "@jest/globals";
-import { cidOf, mapLimit, nftCids, orphanCids, PINATA_UNPIN, unpin } from "../src/pinata/lib.js";
+import { cidOf, isPinned, mapLimit, nftCids, orphanCids, PINATA_PIN_LIST, PINATA_UNPIN, unpin } from "../src/pinata/lib.js";
 
 describe("CIDs of an NFT", () => {
   test("cidOf takes ipfs://<cid> and ipfs://<cid>/<file>", () => {
@@ -84,6 +84,35 @@ describe("Pinata unpin", () => {
     const fetchFn = (url, init) =>
       new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));
     await expect(unpin("QmA", "jwt", fetchFn, 20)).rejects.toThrow();
+  });
+});
+
+describe("Pinata pin list (umina-achala-chain#51)", () => {
+  const reply = (status, body) => ({
+    ok: status === 200,
+    status,
+    json: async () => body,
+    text: async () => JSON.stringify(body),
+  });
+
+  test("asks for the CID among the account's pinned files, with the key and a timeout", async () => {
+    const fetchFn = jest.fn().mockResolvedValue(reply(200, { count: 1, rows: [{ ipfs_pin_hash: "QmA", date_unpinned: null }] }));
+    await expect(isPinned("QmA", "jwt", fetchFn)).resolves.toBe(true);
+    const [url, init] = fetchFn.mock.calls[0];
+    expect(url).toBe(`${PINATA_PIN_LIST}?hashContains=QmA&status=pinned&pageLimit=10`);
+    expect(init.headers.authorization).toBe("Bearer jwt");
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  test("not pinned: no row, only another CID that contains it, or a row already unpinned", async () => {
+    for (const rows of [[], [{ ipfs_pin_hash: "QmAB", date_unpinned: null }], [{ ipfs_pin_hash: "QmA", date_unpinned: "2026-12-04" }]]) {
+      await expect(isPinned("QmA", "jwt", jest.fn().mockResolvedValue(reply(200, { rows })))).resolves.toBe(false);
+    }
+  });
+
+  test("a key without the pinList scope throws, saying so", async () => {
+    const fetchFn = jest.fn().mockResolvedValue(reply(403, { error: { reason: "NO_SCOPES_FOUND" } }));
+    await expect(isPinned("QmA", "jwt", fetchFn)).rejects.toThrow("PINATA_JWT needs the pinList scope");
   });
 });
 

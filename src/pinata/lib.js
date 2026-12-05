@@ -11,6 +11,7 @@
 import { cidOfNftMetadata, ipfsPathOfUri } from "../ipfs.js";
 
 export const PINATA_UNPIN = "https://api.pinata.cloud/pinning/unpin";
+export const PINATA_PIN_LIST = "https://api.pinata.cloud/data/pinList";
 
 /** The CID of an ipfs://<cid> or ipfs://<cid>/<file> URI, or null. */
 export function cidOf(uri) {
@@ -88,11 +89,32 @@ export function mirrorNftCid(nft) {
 export const PINATA_TIMEOUT_MS = 30000;
 
 /**
+ * Whether the Pinata account pins this CID now, from its pin list (the key's
+ * `pinList` scope). unpinBurned asks it only for a burned NFT whose metadata
+ * could not be read: still pinned, the gateway failed and the NFT is skipped;
+ * not pinned, an earlier run unpinned it (umina-achala-chain#51).
+ * @returns {Promise<boolean>}
+ */
+export async function isPinned(cid, jwt, fetchFn = fetch, timeoutMs = PINATA_TIMEOUT_MS) {
+  const query = `hashContains=${encodeURIComponent(cid)}&status=pinned&pageLimit=10`;
+  const response = await fetchFn(`${PINATA_PIN_LIST}?${query}`, {
+    headers: { authorization: `Bearer ${jwt}` },
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    const scope = response.status === 401 || response.status === 403 ? " (PINATA_JWT needs the pinList scope)" : "";
+    throw new Error(`Pinata pin list for ${cid} failed: ${response.status} ${text}${scope}`);
+  }
+  const body = await response.json();
+  return (body.rows ?? []).some((row) => row.ipfs_pin_hash === cid && !row.date_unpinned);
+}
+
+/**
  * Unpins a CID from the Pinata account. Returns "unpinned", or "not pinned"
  * when the account does not pin it (already unpinned, or pinned by another
  * account): Pinata answers that with a 4xx naming the CID as not pinned. It
- * needs only the key's `unpin` scope; no pin list is read, since UA's key may
- * not be allowed to list pins and a list search can be slow.
+ * needs the key's `unpin` scope.
  * @returns {Promise<"unpinned" | "not pinned">}
  */
 export async function unpin(cid, jwt, fetchFn = fetch, timeoutMs = PINATA_TIMEOUT_MS) {
